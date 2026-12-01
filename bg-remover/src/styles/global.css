@@ -881,3 +881,129 @@ button {
 .miniapps-footer {
   margin-top: auto;
 }
+
+@media (max-width: 640px) {
+  .hero-panel:not(.hero-panel-loaded) .hero-copy {
+    display: contents;
+  }
+
+  .hero-panel:not(.hero-panel-loaded) .hero-side {
+    order: 1;
+  }
+
+  .hero-panel:not(.hero-panel-loaded) .hero-stats {
+    order: 2;
+    margin-top: 0;
+  }
+}
+
+.retouch-panel {
+  --retouch-fit-height: min(60vh, 640px);
+  --retouch-fit-height: min(60svh, 640px);
+  --retouch-fit-width: calc(var(--retouch-fit-height) * var(--retouch-aspect-ratio));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.retouch-panel h2 { margin: 0; }
+.retouch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  justify-content: space-between;
+}
+.retouch-modes,
+.retouch-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+.retouch-modes {
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.retouch-modes button,
+.retouch-actions button {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+}
+.retouch-modes button {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+}
+.retouch-modes button:hover { background: var(--accent-soft); }
+.retouch-modes button[aria-pressed="true"] { background: var(--surface-accent); color: white; }
+.retouch-actions button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+.retouch-sliders {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.retouch-sliders label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-1);
+  align-items: center;
+  padding-inline: var(--space-1);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.retouch-sliders label span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.retouch-sliders input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+@media (max-width: 640px) {
+  .retouch-modes,
+  .retouch-actions { width: 100%; }
+  .retouch-modes button,
+  .retouch-actions button { flex: 1; min-width: 0; }
+}
+.retouch-viewport { max-height: var(--retouch-fit-height); overflow: auto; background-color: #eee; background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
+.retouch-viewport canvas {
+  display: block;
+  width: min(calc(100% * var(--retouch-zoom)), calc(var(--retouch-fit-width) * var(--retouch-zoom)));
+  height: auto;
+  margin-inline: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.compare-stage {
+  position: relative;
+  width: min(100%, var(--retouch-fit-width));
+  aspect-ratio: var(--retouch-aspect-ratio);
+  margin-inline: auto;
+  overflow: hidden;
+  background: #e5e7eb;
+}
+.compare-layer {
+  position: absolute;
+  inset: 0;
+}
+.compare-layer-result {
+  background-color: #fff;
+  background-image: linear-gradient(45deg, #ddd 25%, transparent 25%), linear-gradient(-45deg, #ddd 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ddd 75%), linear-gradient(-45deg, transparent 75%, #ddd 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+.compare-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.compare-label { position: absolute; bottom: 12px; padding: 4px 8px; border-radius: 6px; color: white; background: rgba(0, 0, 0, .7); }
+.compare-label-left { left: 12px; }
+.compare-label-right { right: 12px; }
+.compare-handle { position: absolute; top: 0; bottom: 0; width: 2px; background: white; cursor: ew-resize; touch-action: none; }
+.compare-handle-knob { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #333; }

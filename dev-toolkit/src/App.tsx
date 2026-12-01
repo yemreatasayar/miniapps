@@ -80,6 +80,7 @@ export default function App() {
   const logoUrl = `${import.meta.env.BASE_URL}assets/dev-toolkit-logo.svg`;
   const [activeTool, setActiveTool] = useState<ToolId>("json-ts");
   const [toast, setToast] = useState("");
+  const [suggestedTool, setSuggestedTool] = useState<"json-ts" | "jwt" | null>(null);
 
   const [jsonInput, setJsonInput] = useState(DEFAULT_JSON);
   const [typeName, setTypeName] = useState("ApiResponse");
@@ -233,12 +234,42 @@ export default function App() {
         <img className="brand-logo" src={logoUrl} alt="Dev Toolkit" />
       </header>
 
-      <section className="workspace-shell">
+      <section className="workspace-shell" onPasteCapture={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement) || target.readOnly) return;
+        const value = event.clipboardData.getData("text").trim();
+        let detected: "json-ts" | "jwt" | null = null;
+        if (/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(value) && !decodeJwt(value).error) {
+          detected = "jwt";
+        } else {
+          try {
+            const parsed: unknown = JSON.parse(value);
+            if (parsed !== null && typeof parsed === "object") detected = "json-ts";
+          } catch {
+            // Plain text is valid input for several tools.
+          }
+        }
+        setSuggestedTool(detected && detected !== activeTool ? detected : null);
+      }}>
         <aside className="tool-sidebar">
           <div className="tool-sidebar-copy">
             <h2>Toolset</h2>
             <p>Metin, token ve sorgu araçları.</p>
           </div>
+
+          <select
+            className="tool-selector"
+            aria-label="Araç seç"
+            value={activeTool}
+            onChange={(event) => {
+              setActiveTool(event.target.value as ToolId);
+              setSuggestedTool(null);
+            }}
+          >
+            {TOOLS.map((tool) => (
+              <option key={tool.id} value={tool.id}>{tool.label}</option>
+            ))}
+          </select>
 
           <div className="tool-list">
             {TOOLS.map((tool) => (
@@ -246,7 +277,10 @@ export default function App() {
                 key={tool.id}
                 type="button"
                 className={`tool-tab${activeTool === tool.id ? " is-active" : ""}`}
-                onClick={() => setActiveTool(tool.id)}
+                onClick={() => {
+                  setActiveTool(tool.id);
+                  setSuggestedTool(null);
+                }}
               >
                 <strong>{tool.label}</strong>
                 <span>{tool.blurb}</span>
@@ -256,6 +290,19 @@ export default function App() {
         </aside>
 
         <section className="tool-stage">
+          {suggestedTool && (
+            <div className="tool-suggestion" role="status">
+              <span>{suggestedTool === "jwt" ? "JWT içeriği algılandı." : "JSON içeriği algılandı."}</span>
+              <span>Yapıştırılan metin mevcut alanda kaldı.</span>
+              <button type="button" onClick={() => {
+                setActiveTool(suggestedTool);
+                setSuggestedTool(null);
+              }}>
+                {suggestedTool === "jwt" ? "JWT aracını aç" : "JSON aracını aç"}
+              </button>
+              <button type="button" onClick={() => setSuggestedTool(null)}>Kapat</button>
+            </div>
+          )}
           {activeTool === "json-ts" ? (
             <PanelFrame title="JSON -> TypeScript" description="JSON örneğinden TS tipi üret.">
               <div className="field-row">

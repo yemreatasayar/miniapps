@@ -1088,6 +1088,25 @@ button {
   margin-left: auto;
 }
 
+.mobile-export {
+  display: none;
+}
+
+.mobile-export-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+}
+
+.mobile-export-summary span {
+  color: var(--muted);
+}
+
+.mobile-export-summary strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .waveform-playback-toggle {
   min-width: 112px;
   min-height: 44px;
@@ -1305,6 +1324,15 @@ button {
 
   .section-actions button {
     flex: 1 1 0;
+  }
+
+  .desktop-export-button {
+    display: none;
+  }
+
+  .mobile-export {
+    display: grid;
+    gap: 16px;
   }
 
   .selection-duration {

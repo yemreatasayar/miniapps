@@ -3,6 +3,8 @@ import type { ConvertibleImage } from "../lib/types";
 type ImageGridProps = {
   images: ConvertibleImage[];
   onCropRequest: (id: string) => void;
+  onRemove: (id: string) => void;
+  disabled: boolean;
 };
 
 function formatBytes(size: number): string {
@@ -17,7 +19,7 @@ function formatBytes(size: number): string {
   return `${value.toFixed(1)} ${units[unitIndex]}`;
 }
 
-export default function ImageGrid({ images, onCropRequest }: ImageGridProps) {
+export default function ImageGrid({ images, onCropRequest, onRemove, disabled }: ImageGridProps) {
   return (
     <section className="image-grid">
       {images.map((image) => (
@@ -43,8 +45,12 @@ export default function ImageGrid({ images, onCropRequest }: ImageGridProps) {
               type="button"
               className={`crop-card-btn${image.crop?.enabled ? " is-active" : ""}`}
               onClick={() => onCropRequest(image.id)}
+              disabled={disabled}
             >
               {image.crop?.enabled ? "Kırpıldı ✓" : "Kırp"}
+            </button>
+            <button type="button" className="crop-card-btn" onClick={() => onRemove(image.id)} disabled={disabled} aria-label={`${image.fileName} kaldır`}>
+              Kaldır
             </button>
           </div>
         </article>

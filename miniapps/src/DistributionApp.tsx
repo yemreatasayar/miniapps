@@ -104,6 +104,39 @@ const appDescriptions = {
   },
 } satisfies Record<ShellLanguage, Record<string, string>>;
 
+const appTasks: Record<ShellLanguage, Record<string, string>> = {
+  tr: {
+    "pdf-toolkit": "PDF düzenle",
+    "csv-toolkit": "CSV temizle",
+    "qr-generator": "QR kod oluştur",
+    "image-toolkit": "Görseli boyutlandır",
+    "exif-cleaner": "Fotoğraf konumunu sil",
+    "image-format-converter": "Görsel formatını değiştir",
+    "bg-remover": "Arka planı kaldır",
+    "video-to-audio": "Videodan ses çıkar",
+    "video-compressor": "Videoyu sıkıştır",
+    "audio-editor": "Sesi düzenle",
+    "stem-splitter": "Vokali ayır",
+    "dev-toolkit": "Geliştirici araçları",
+    "ga-report-bridge": "GA4 raporlarını incele",
+  },
+  en: {
+    "pdf-toolkit": "Edit PDFs",
+    "csv-toolkit": "Clean CSV files",
+    "qr-generator": "Create a QR code",
+    "image-toolkit": "Resize images",
+    "exif-cleaner": "Remove photo location",
+    "image-format-converter": "Convert image formats",
+    "bg-remover": "Remove backgrounds",
+    "video-to-audio": "Extract audio from video",
+    "video-compressor": "Compress videos",
+    "audio-editor": "Edit audio",
+    "stem-splitter": "Separate vocals",
+    "dev-toolkit": "Developer tools",
+    "ga-report-bridge": "Review GA4 reports",
+  },
+};
+
 function readStoredValue<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
 
@@ -313,11 +346,15 @@ export default function DistributionApp() {
                 target="_blank"
                 rel="noreferrer"
                 aria-label={`${app.name} ${copy.appOpenSuffix}`}
+                aria-describedby={`app-task-${app.id}`}
                 data-tooltip={descriptions[app.id] ?? app.name}
                 onMouseMove={handleTooltipMove}
                 onClick={(event) => handleLaunchApp(event, app)}
               >
                 {renderAppCardArt(app, shellLanguage)}
+                <span id={`app-task-${app.id}`} className="app-card-task">
+                  {appTasks[shellLanguage][app.id]}
+                </span>
               </a>
             </article>
           ))}

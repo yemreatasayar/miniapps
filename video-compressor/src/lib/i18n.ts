@@ -56,6 +56,11 @@ export type Strings = {
   crfSmall: string;
   crfVerySmall: string;
   qualityHint: string;
+  previewButton: string;
+  previewTitle: string;
+  previewDescription: string;
+  previewUnavailable: string;
+  previewPlaybackUnavailable: string;
   audioInclude: string;
   audioOff: string;
   audioRecommended: string;
@@ -137,6 +142,11 @@ export const strings: Record<Lang, Strings> = {
     crfSmall: "küçük dosya",
     crfVerySmall: "çok küçük dosya",
     qualityHint: "Düşük CRF = daha az sıkıştırma. Orijinal kaliteyi aşmak mümkün değildir; çok düşük CRF yalnızca dosya boyutunu artırır.",
+    previewButton: "Kısa önizleme oluştur",
+    previewTitle: "Sıkıştırma önizlemesi",
+    previewDescription: "İlk seçili parçanın en fazla 5 saniyesi mevcut ayarlarla işlenir.",
+    previewUnavailable: "Önizleme oluşturulamadı.",
+    previewPlaybackUnavailable: "Tarayıcı bu formatı oynatamıyor. Başka bir çıktı formatı seçebilirsin.",
     audioInclude: "Ses Dahil",
     audioOff: "Sessiz",
     audioRecommended: " — Önerilen",
@@ -216,6 +226,11 @@ export const strings: Record<Lang, Strings> = {
     crfSmall: "small file",
     crfVerySmall: "very small file",
     qualityHint: "Lower CRF = less compression. You can't exceed the original quality; a very low CRF only increases file size.",
+    previewButton: "Create short preview",
+    previewTitle: "Compression preview",
+    previewDescription: "Up to 5 seconds from the first selected segment are encoded using the current settings.",
+    previewUnavailable: "Could not create the preview.",
+    previewPlaybackUnavailable: "Your browser cannot play this format. Choose another output format.",
     audioInclude: "Include Audio",
     audioOff: "Muted",
     audioRecommended: " — Recommended",

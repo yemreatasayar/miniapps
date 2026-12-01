@@ -21,25 +21,47 @@ function getDateLabel(value: unknown): string | null {
   return getString(value);
 }
 
-function hasFiniteNumber(value: unknown): boolean {
-  return typeof value === "number" && Number.isFinite(value);
+async function readTags(file: Blob, exifr: ExifrModule): Promise<Record<string, unknown>> {
+  const options = { tiff: true, exif: true, gps: true, xmp: true, iptc: true, icc: false, jfif: false };
+  const header = new DataView(await file.slice(0, 12).arrayBuffer());
+  if (header.byteLength === 12 && header.getUint32(0) === 0x52494646 && header.getUint32(8) === 0x57454250) {
+    // Exifr does not read WebP containers. Read EXIF chunks as standalone TIFF.
+    const end = header.getUint32(4, true) + 8;
+    if (end !== file.size) throw new Error("Invalid WebP size");
+
+    const tags: Record<string, unknown> = {};
+    for (let offset = 12; offset < end;) {
+      const chunk = new DataView(await file.slice(offset, offset + 8).arrayBuffer());
+      const kind = chunk.getUint32(0);
+      const size = chunk.getUint32(4, true);
+      const start = offset + 8;
+      offset = start + size + size % 2;
+      if (offset > end) throw new Error("Invalid WebP chunk size");
+
+      if (kind === 0x584d5020) throw new Error("WebP XMP is unsupported");
+      if (kind === 0x45584946) {
+        const prefix = await file.slice(start, start + Math.min(size, 6)).text();
+        const tiffStart = prefix === "Exif\0\0" ? start + 6 : start;
+        const parsed = await exifr.parse(file.slice(tiffStart, start + size), options);
+        if (parsed?.errors) throw new Error("Could not read WebP EXIF");
+        Object.assign(tags, parsed);
+      }
+    }
+    return tags;
+  }
+
+  const parsed = await exifr.parse(file, options);
+  if (parsed?.errors) throw new Error("Could not read metadata");
+  return parsed ?? {};
 }
 
-export async function readMetadataSummary(file: File): Promise<MetadataSummary> {
+export async function readMetadataSummary(file: Blob): Promise<MetadataSummary> {
   try {
     const exifrModule = (await import("exifr")) as unknown as ExifrModule;
-    const parsed =
-      (await exifrModule.parse(file, {
-        tiff: true,
-        exif: true,
-        gps: true,
-        xmp: true,
-        iptc: true,
-        icc: false,
-        jfif: true,
-      })) ?? {};
+    const parsed = await readTags(file, exifrModule);
 
-    const tagCount = Object.keys(parsed).length;
+    const keys = Object.keys(parsed);
+    const tagCount = keys.length;
     const make = getString(parsed.Make);
     const model = getString(parsed.Model);
     const camera = [make, model].filter(Boolean).join(" ").trim() || null;
@@ -49,13 +71,7 @@ export async function readMetadataSummary(file: File): Promise<MetadataSummary> 
       getDateLabel(parsed.ModifyDate) ??
       null;
     const orientation = getString(parsed.Orientation);
-    const hasGps =
-      hasFiniteNumber(parsed.latitude) ||
-      hasFiniteNumber(parsed.longitude) ||
-      hasFiniteNumber(parsed.Latitude) ||
-      hasFiniteNumber(parsed.Longitude) ||
-      hasFiniteNumber(parsed.GPSLatitude) ||
-      hasFiniteNumber(parsed.GPSLongitude);
+    const hasGps = keys.some((key) => /^(?:gps|latitude$|longitude$)/i.test(key));
 
     return {
       hasExif: tagCount > 0,
@@ -64,17 +80,15 @@ export async function readMetadataSummary(file: File): Promise<MetadataSummary> 
       camera,
       capturedAt,
       orientation,
-      parseWarning: null,
     };
   } catch {
     return {
-      hasExif: false,
-      hasGps: false,
-      tagCount: 0,
+      hasExif: null,
+      hasGps: null,
+      tagCount: null,
       camera: null,
       capturedAt: null,
       orientation: null,
-      parseWarning: "Metadata okunamadi; temiz kopya yine de üretilebilir.",
     };
   }
 }

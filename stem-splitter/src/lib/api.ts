@@ -18,6 +18,8 @@ export type BackendHealth = {
   };
 };
 
+export type StemUrls = { vocals: string; instrumental: string };
+
 export type JobStatus = {
   id: string;
   status: "processing" | "done" | "error";
@@ -25,10 +27,8 @@ export type JobStatus = {
   fileName: string;
   progress: number;
   progressMessage: string | null;
-  downloads: {
-    vocals: string;
-    instrumental: string;
-  } | null;
+  downloads: StemUrls | null;
+  previews?: StemUrls | null;
 };
 
 type ApiErrorPayload = {

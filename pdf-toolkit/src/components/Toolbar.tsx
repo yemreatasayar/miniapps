@@ -1,9 +1,9 @@
-import type { ImageExportFormat, LoadedPdf, PdfPage } from "../lib/types";
+import type { ImageExportFormat, LoadedPdf } from "../lib/types";
 import { pdfCopy, type PdfLocale } from "../lib/i18n";
 
 type ToolbarProps = {
   loadedPdf: LoadedPdf | null;
-  pages: PdfPage[];
+  hasRotations: boolean;
   selectedPages: Set<number>;
   compressAvailable: boolean | null;
   onSplit: () => void;
@@ -25,7 +25,7 @@ type ToolbarProps = {
 
 export default function Toolbar({
   loadedPdf,
-  pages,
+  hasRotations,
   selectedPages,
   compressAvailable,
   onSplit,
@@ -46,7 +46,6 @@ export default function Toolbar({
 }: ToolbarProps) {
   const hasPdf = Boolean(loadedPdf);
   const hasSelection = selectedPages.size > 0;
-  const hasRotations = pages.some((page) => page.rotation !== 0);
   const copy = pdfCopy[locale].toolbar;
 
   return (

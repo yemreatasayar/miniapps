@@ -1,13 +1,12 @@
 export type OutputFormat = "jpg" | "png" | "webp";
 
 export type MetadataSummary = {
-  hasExif: boolean;
-  hasGps: boolean;
-  tagCount: number;
+  hasExif: boolean | null;
+  hasGps: boolean | null;
+  tagCount: number | null;
   camera: string | null;
   capturedAt: string | null;
   orientation: string | null;
-  parseWarning: string | null;
 };
 
 export type SanitizableImage = {

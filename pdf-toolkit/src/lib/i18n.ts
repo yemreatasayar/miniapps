@@ -21,6 +21,10 @@ export const pdfCopy = {
       description: "Sayfaları böl, birleştir, sil, döndür veya dışa aktar.",
     },
     convert: {
+      fromPdfTitle: "Yüklü PDF'i Dönüştür",
+      imagesButton: "Görsel olarak indir",
+      docxButton: "Metni Word'e Aktar",
+      tablesButton: "Tabloları CSV / Excel'e Aktar",
       title: "PDF'e Dönüştür",
       description: "Görsel veya Office dosyasını PDF'e çevir.",
       windowsInfoLabel: "Windows bilgisi",
@@ -165,6 +169,10 @@ export const pdfCopy = {
       description: "Split, merge, delete, rotate or export pages.",
     },
     convert: {
+      fromPdfTitle: "Convert Loaded PDF",
+      imagesButton: "Download as images",
+      docxButton: "Export Text to Word",
+      tablesButton: "Export Tables to CSV / Excel",
       title: "Convert to PDF",
       description: "Convert an image or Office file to PDF.",
       windowsInfoLabel: "Windows info",

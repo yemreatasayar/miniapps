@@ -182,6 +182,7 @@ button {
 .tab-row button,
 .toolbar button,
 .toolbar select,
+.convert-pdf-actions button,
 .preset-group button,
 .table-extract-actions button,
 .compress-button,
@@ -341,6 +342,23 @@ button {
   background: rgba(9, 19, 33, 0.56);
 }
 
+.convert-source-pdf {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.convert-pdf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.convert-pdf-actions button {
+  min-height: 44px;
+}
+
 .convert-selection-card > div,
 .convert-result-card > div {
   min-width: 0;
@@ -485,6 +503,7 @@ button {
 
 .toolbar button:disabled,
 .toolbar select:disabled,
+.convert-pdf-actions button:disabled,
 .compress-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;

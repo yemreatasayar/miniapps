@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type Dispatch, type SetStateAction } from "react";
 import type {
   LoadedPdf,
   PdfPage,
@@ -15,7 +15,7 @@ type WatermarkPanelProps = {
   pages: PdfPage[];
   selectedPages: Set<number>;
   settings: WatermarkSettings;
-  onSettingsChange: (s: WatermarkSettings) => void;
+  onSettingsChange: Dispatch<SetStateAction<WatermarkSettings>>;
   onApply: () => void;
   busy: boolean;
 };
@@ -36,12 +36,12 @@ async function fileToDataUrl(file: File): Promise<string> {
     // SVG → canvas → PNG
     const svgUrl = URL.createObjectURL(file);
     const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = reject;
+    try {
       img.src = svgUrl;
-    });
-    URL.revokeObjectURL(svgUrl);
+      await img.decode();
+    } finally {
+      URL.revokeObjectURL(svgUrl);
+    }
     const size = Math.max(img.naturalWidth || 512, img.naturalHeight || 512, 64);
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth || size;
@@ -71,6 +71,7 @@ export default function WatermarkPanel({
   busy,
 }: WatermarkPanelProps) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const imageRequest = useRef(0);
   const locale = getPdfLocale();
   const copy =
     locale === "en"
@@ -118,22 +119,23 @@ export default function WatermarkPanel({
         };
 
   function update<K extends keyof WatermarkSettings>(key: K, value: WatermarkSettings[K]) {
-    onSettingsChange({ ...settings, [key]: value });
+    onSettingsChange((current) => ({ ...current, [key]: value }));
   }
 
   function setType(type: WatermarkType) {
-    onSettingsChange({ ...settings, type });
+    update("type", type);
   }
 
   async function handleImageFile(file: File) {
+    const request = ++imageRequest.current;
     try {
       const dataUrl = await fileToDataUrl(file);
-      onSettingsChange({
-        ...settings,
-        type: "image",
+      if (request !== imageRequest.current) return;
+      onSettingsChange((current) => ({
+        ...current,
         imageDataUrl: dataUrl,
         imageFileName: file.name,
-      });
+      }));
     } catch {
       // sessizce geç — geçersiz dosya
     }

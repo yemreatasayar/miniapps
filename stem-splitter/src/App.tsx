@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import StemPreview from "./components/StemPreview";
 import {
   ApiError,
   cancelSplitJob,
@@ -8,7 +9,7 @@ import {
   resolveDownloadUrl,
   startSplitJob,
 } from "./lib/api";
-import type { BackendHealth } from "./lib/api";
+import type { BackendHealth, StemUrls } from "./lib/api";
 import {
   AUDIO_INPUT_ACCEPT,
   formatBytes,
@@ -52,16 +53,15 @@ function getHelperViewState(backendHealth: BackendHealth | null, backendError: s
     if (backendError) {
       return {
         kind: "offline",
-        title: "Vocal Remover hazır değil",
-        description: "Local helper gerekir. Dosya cihazında işlenir.",
-        detail: backendError,
+        title: "Yardımcı programa bağlanılamadı",
+        description: "MiniApps Stem Helper’ı yükle veya aç, ardından tekrar dene.",
       };
     }
 
     return {
       kind: "checking",
-      title: "Local helper kontrol ediliyor",
-      description: "Cihazındaki stem engine aranıyor.",
+      title: "Yardımcı program aranıyor",
+      description: "Cihazındaki MiniApps Stem Helper kontrol ediliyor.",
     };
   }
 
@@ -96,14 +96,13 @@ function getHelperViewState(backendHealth: BackendHealth | null, backendError: s
     return {
       kind: "warmup",
       title: "Model hazırlanıyor",
-      description: "Model ısınıyor. Track seçebilirsin.",
-      detail: backendHealth.warmup.message,
+      description: "Ses dosyanı seçebilirsin. Model hazır olunca ayırma işlemi açılır.",
     };
   }
 
   return {
     kind: "ready",
-    title: "Local helper hazır",
+    title: "Yardımcı program hazır",
     description: "Dosya cihazında kalır.",
     detail: backendHealth.warmup.message,
   };
@@ -129,8 +128,10 @@ const isEnglish = window.location.pathname.includes("/apps-en/") || document.doc
 
 export default function App() {
   const logoUrl = `${import.meta.env.BASE_URL}assets/stem-splitter-logo.svg`;
-  const helperMacDownloadUrl = import.meta.env.VITE_STEM_SPLITTER_HELPER_MAC_URL || "";
-  const helperWindowsDownloadUrl = import.meta.env.VITE_STEM_SPLITTER_HELPER_WINDOWS_URL || "";
+  const helperMacDownloadUrl = import.meta.env.VITE_STEM_SPLITTER_HELPER_MAC_URL
+    || "https://github.com/yemreatasayar/miniapps/releases/latest/download/stem-helper-macos.zip";
+  const helperWindowsDownloadUrl = import.meta.env.VITE_STEM_SPLITTER_HELPER_WINDOWS_URL
+    || "https://github.com/yemreatasayar/miniapps/releases/latest/download/stem-helper-windows.zip";
   const windowsInfoLabel = isEnglish ? "Windows info" : "Windows bilgisi";
   const windowsInfoDescription = isEnglish
     ? "On Windows, MiniApps Stem Helper is required to separate stems. Extract the ZIP before running the installer."
@@ -139,26 +140,23 @@ export default function App() {
   const workspaceRef = useRef<HTMLElement | null>(null);
   const [track, setTrack] = useState<LoadedTrack | null>(null);
   const [jobId, setJobId] = useState("");
-  const [downloads, setDownloads] = useState<{ vocals: string; instrumental: string } | null>(null);
+  const [result, setResult] = useState<{ downloads: StemUrls; previews: StemUrls | null } | null>(null);
+  const activePreview = useRef<HTMLAudioElement | null>(null);
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [backendError, setBackendError] = useState("");
   const [operationError, setOperationError] = useState("");
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
+  const [healthCheck, setHealthCheck] = useState(0);
   const isBusy = status === "loading" || status === "processing";
   const helperViewState = getHelperViewState(backendHealth, backendError);
   const canChooseFile = (helperViewState.kind === "ready" || helperViewState.kind === "warmup") && !isBusy;
   const canStartSplit = helperViewState.kind === "ready" && !isBusy && !!track;
-  async function refreshBackendHealth() {
-    try {
-      const health = await fetchBackendHealth();
-      setBackendHealth(health);
-      setBackendError("");
-    } catch (error) {
-      setBackendHealth(null);
-      setBackendError(formatApiError(error));
-    }
+  function retryBackendHealth() {
+    setBackendHealth(null);
+    setBackendError("");
+    setHealthCheck((current) => current + 1);
   }
 
   useEffect(() => {
@@ -185,54 +183,70 @@ export default function App() {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [healthCheck]);
 
   useEffect(() => {
     if (!jobId || status !== "processing") return;
 
-    const timer = window.setInterval(() => {
-      void fetchJob(jobId)
-        .then((job) => {
-          setProgress(job.progress);
-          setProgressMessage(job.progressMessage ?? "");
+    let active = true;
+    let timer: number;
+    const poll = async () => {
+      try {
+        const job = await fetchJob(jobId);
+        if (!active) return;
 
-          if (job.status === "done" && job.downloads) {
-            setDownloads({
-              vocals: resolveDownloadUrl(job.downloads.vocals),
-              instrumental: resolveDownloadUrl(job.downloads.instrumental),
-            });
-            setStatus("done");
-            trackProcessSuccess({ process_type: "stem_split", export_format: "wav", file_count: 2 });
-          }
+        setProgress(job.progress);
+        setProgressMessage(job.progressMessage ?? "");
 
-          if (job.status === "error") {
-            setOperationError(job.error ?? "Stem separation başarısız oldu.");
-            setStatus("error");
-            trackAppEvent("process_error", {
-              process_type: "stem_split",
-              error_code: "job_failed",
-              error_stage: "process",
-            });
-          }
-        })
-        .catch((error) => {
-          setOperationError(formatApiError(error));
+        if (job.status === "done" && job.downloads) {
+          setResult({
+            downloads: job.downloads,
+            previews: job.previews ?? null,
+          });
+          setStatus("done");
+          trackProcessSuccess({ process_type: "stem_split", export_format: "mp3", file_count: 2 });
+          return;
+        }
+
+        if (job.status === "error") {
+          setOperationError(job.error ?? "Stem separation başarısız oldu.");
           setStatus("error");
           trackAppEvent("process_error", {
             process_type: "stem_split",
-            error_code: "poll_failed",
+            error_code: "job_failed",
             error_stage: "process",
           });
-        });
-    }, 1500);
+          return;
+        }
 
-    return () => window.clearInterval(timer);
+        timer = window.setTimeout(poll, 1500);
+      } catch (error) {
+        if (!active) return;
+        setOperationError(formatApiError(error));
+        setStatus("error");
+        trackAppEvent("process_error", {
+          process_type: "stem_split",
+          error_code: "poll_failed",
+          error_stage: "process",
+        });
+      }
+    };
+
+    timer = window.setTimeout(poll, 1500);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [jobId, status]);
 
   useEffect(() => {
     if (!track) return;
     workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [track]);
+
+  useEffect(() => {
+    if (!result) activePreview.current = null;
+  }, [result]);
 
   function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -262,7 +276,7 @@ export default function App() {
     try {
       setStatus("loading");
       setOperationError("");
-      setDownloads(null);
+      setResult(null);
       setJobId("");
       setProgress(0);
       setProgressMessage("");
@@ -292,7 +306,7 @@ export default function App() {
     try {
       setStatus("processing");
       setOperationError("");
-      setDownloads(null);
+      setResult(null);
       setProgress(2);
       setProgressMessage("Stem separation başlatıldı.");
       const nextJob = await startSplitJob(track.file);
@@ -313,12 +327,18 @@ export default function App() {
       void cancelSplitJob(jobId);
     }
     setTrack(null);
-    setDownloads(null);
+    setResult(null);
     setJobId("");
     setProgress(0);
     setProgressMessage("");
     setOperationError("");
     setStatus("idle");
+  }
+
+  function playPreview(player: HTMLAudioElement) {
+    if (player.paused || activePreview.current === player) return;
+    activePreview.current?.pause();
+    activePreview.current = player;
   }
 
   return (
@@ -339,12 +359,6 @@ export default function App() {
               <summary>{windowsInfoLabel}</summary>
               <span>{windowsInfoDescription}</span>
             </details>
-
-            <div className="helper-summary-card">
-              <span className={`helper-badge is-${helperViewState.kind}`}>{getBackendBadgeLabel(helperViewState)}</span>
-              <strong>{helperViewState.title}</strong>
-              <p>{helperViewState.description}</p>
-            </div>
           </div>
 
           <div
@@ -375,6 +389,7 @@ export default function App() {
           >
             {helperViewState.kind === "ready" || helperViewState.kind === "warmup" ? (
               <div className="drop-zone-inner">
+                <span className={`helper-badge is-${helperViewState.kind}`} role="status">{helperViewState.title}</span>
                 <div className="drop-zone-icon" aria-hidden="true">
                   <span>+</span>
                 </div>
@@ -383,13 +398,9 @@ export default function App() {
                     ? "Track analiz ediliyor..."
                     : status === "processing"
                       ? "Stem separation çalışıyor..."
-                      : helperViewState.kind === "warmup"
-                        ? "Model hazırlanıyor, track seçebilirsin"
-                        : "Audio dosyasını bırak"}
+                      : "Ses dosyası seç veya sürükle"}
                 </strong>
-                {helperViewState.kind === "warmup" ? (
-                  <p>{helperViewState.detail ?? helperViewState.description}</p>
-                ) : null}
+                <p>{helperViewState.description}</p>
                 <div className="drop-zone-format-row" aria-hidden="true">
                   <span>MP3</span>
                   <span>WAV</span>
@@ -400,50 +411,23 @@ export default function App() {
               </div>
             ) : (
               <div className="helper-state">
-                <span className={`helper-badge is-${helperViewState.kind}`}>{getBackendBadgeLabel(helperViewState)}</span>
-                <strong>{helperViewState.title}</strong>
-                <p>{helperViewState.description}</p>
-                {helperViewState.detail ? <p className="status-note">{helperViewState.detail}</p> : null}
+                <div className="helper-message" role="status">
+                  <strong>{helperViewState.title}</strong>
+                  <p>{helperViewState.description}</p>
+                  {helperViewState.detail ? <p className="status-note">{helperViewState.detail}</p> : null}
+                </div>
                 <div className="helper-actions">
-                  {helperMacDownloadUrl ? (
-                    <a
-                      className="primary-button helper-link-button"
-                      href={helperMacDownloadUrl}
-                      download
-                      onClick={(event) => {
-                        event.stopPropagation();
-                      }}
-                    >
-                      macOS için indir
-                    </a>
-                  ) : (
-                    <button type="button" className="primary-button" disabled>
-                      macOS paketi hazırlanıyor
-                    </button>
-                  )}
-                  {helperWindowsDownloadUrl ? (
-                    <a
-                      className="ghost-button helper-link-button"
-                      href={helperWindowsDownloadUrl}
-                      download
-                      onClick={(event) => {
-                        event.stopPropagation();
-                      }}
-                    >
-                      Windows için indir
-                    </a>
-                  ) : (
-                    <button type="button" className="ghost-button" disabled>
-                      Windows yakında
-                    </button>
-                  )}
+                  <a className="ghost-button helper-link-button" href={helperMacDownloadUrl} download>
+                    macOS için indir
+                  </a>
+                  <a className="ghost-button helper-link-button" href={helperWindowsDownloadUrl} download>
+                    Windows için indir
+                  </a>
                   <button
                     type="button"
                     className="primary-button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void refreshBackendHealth();
-                    }}
+                    disabled={helperViewState.kind === "checking"}
+                    onClick={retryBackendHealth}
                   >
                     Tekrar Dene
                   </button>
@@ -552,7 +536,8 @@ export default function App() {
             <article className="surface-card">
               <div className="section-copy">
                 <h3>Çıktılar</h3>
-                <p>{downloads ? "Stem dosyaları hazır." : "Henüz başlatılmadı."}</p>
+                <p>{result ? "Stem dosyaları hazır." : "Henüz başlatılmadı."}</p>
+                {result && !result.previews && <p>Kanalları burada dinlemek için MiniApps Stem Helper’ı güncelle.</p>}
               </div>
 
               <div className="result-list">
@@ -562,13 +547,16 @@ export default function App() {
                     <span>Ayrılmış vokal</span>
                   </div>
                   <a
-                    className={`download-link${downloads ? "" : " is-disabled"}`}
-                    href={downloads?.vocals ?? undefined}
+                    className={`download-link${result ? "" : " is-disabled"}`}
+                    href={result ? resolveDownloadUrl(result.downloads.vocals) : undefined}
                     download
-                    onClick={() => downloads && trackAppEvent("export_download", { export_format: "wav", file_count: 1, stem_type: "vocals" })}
+                    onClick={() => result && trackAppEvent("export_download", { export_format: "mp3", file_count: 1, stem_type: "vocals" })}
                   >
                     İndir
                   </a>
+                  {result?.previews && (
+                    <StemPreview key={result.previews.vocals} source={resolveDownloadUrl(result.previews.vocals)} label="Vokali dinle" onPlay={playPreview} />
+                  )}
                 </div>
 
                 <div className="result-item">
@@ -577,13 +565,16 @@ export default function App() {
                     <span>Vokalsiz çıktı</span>
                   </div>
                   <a
-                    className={`download-link${downloads ? "" : " is-disabled"}`}
-                    href={downloads?.instrumental ?? undefined}
+                    className={`download-link${result ? "" : " is-disabled"}`}
+                    href={result ? resolveDownloadUrl(result.downloads.instrumental) : undefined}
                     download
-                    onClick={() => downloads && trackAppEvent("export_download", { export_format: "wav", file_count: 1, stem_type: "instrumental" })}
+                    onClick={() => result && trackAppEvent("export_download", { export_format: "mp3", file_count: 1, stem_type: "instrumental" })}
                   >
                     İndir
                   </a>
+                  {result?.previews && (
+                    <StemPreview key={result.previews.instrumental} source={resolveDownloadUrl(result.previews.instrumental)} label="Enstrümantali dinle" onPlay={playPreview} />
+                  )}
                 </div>
               </div>
 

@@ -38,6 +38,7 @@ export async function loadFFmpeg(onProgress: (progress: number) => void): Promis
   }
 
   const ffmpeg = new FFmpeg();
+  ffmpegInstance = ffmpeg;
 
   loadPromise = (async () => {
     onProgress(0.05);
@@ -50,19 +51,19 @@ export async function loadFFmpeg(onProgress: (progress: number) => void): Promis
 
     // @ffmpeg/core is the single-thread build: it has no core worker and does
     // not require SharedArrayBuffer or cross-origin isolation.
+    if (ffmpegInstance !== ffmpeg) return;
     await ffmpeg.load({ coreURL, wasmURL });
-    ffmpegInstance = ffmpeg;
   })();
 
   try {
     await loadPromise;
-    onProgress(1);
+    if (ffmpegInstance === ffmpeg) onProgress(1);
   } catch (error) {
-    terminateFFmpeg();
+    if (ffmpegInstance === ffmpeg) terminateFFmpeg();
     throw error;
+  } finally {
+    if (ffmpegInstance === ffmpeg) loadPromise = null;
   }
-
-  loadPromise = null;
 }
 
 function getFFmpeg(): FFmpeg {

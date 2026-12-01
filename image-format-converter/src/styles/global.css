@@ -240,7 +240,7 @@ button {
 }
 
 .workspace-toolbar {
-  grid-template-columns: minmax(0, 1fr) minmax(460px, 560px);
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 440px);
   align-items: start;
   gap: 28px;
   padding-bottom: 18px;
@@ -273,50 +273,50 @@ button {
   font-size: 1.15rem;
 }
 
-.summary-pill span,
-.select-field span {
+.summary-pill span {
   color: var(--muted);
   font-size: 0.9rem;
 }
 
 .workspace-toolbar-panel {
   display: grid;
-  gap: 14px;
+  gap: 10px;
   padding: 0;
   margin-top: 8px;
   width: 100%;
   justify-self: end;
-  max-width: 560px;
+  max-width: 440px;
 }
 
-.workspace-toolbar-top,
-.workspace-toolbar-bottom {
+.workspace-toolbar-panel > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.workspace-toolbar-actions {
   display: grid;
-  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 2vw, 14px);
 }
 
-.workspace-toolbar-top {
-  grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr);
-  align-items: end;
-}
-
-.workspace-toolbar-bottom {
-  grid-template-columns: 1fr;
-  margin-top: 0;
-}
-
-.select-field {
-  display: grid;
-  gap: 6px;
-}
-
-.select-field select {
+.workspace-toolbar-actions > :is(button, select) {
+  min-width: 0;
   min-height: 56px;
+  align-self: stretch;
+}
+
+.workspace-toolbar-actions select {
   border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--surface-strong);
   color: var(--text);
-  padding: 0 14px;
+  padding-inline: clamp(5px, 1.5vw, 14px);
+}
+
+.workspace-toolbar-actions button {
+  padding-inline: clamp(5px, 1.5vw, 16px);
+  overflow-wrap: anywhere;
 }
 
 .ghost-button {
@@ -423,9 +423,7 @@ button {
 
 @media (max-width: 1120px) {
   .hero-panel,
-  .workspace-toolbar,
-  .workspace-toolbar-top,
-  .workspace-toolbar-bottom {
+  .workspace-toolbar {
     grid-template-columns: 1fr;
   }
 

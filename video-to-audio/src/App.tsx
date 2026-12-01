@@ -58,6 +58,7 @@ export default function App() {
   const [isPreparingPreview, setIsPreparingPreview] = useState(false);
   const mediaElementRef = useRef<HTMLVideoElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const processingRequestRef = useRef(0);
   const selectionRef = useRef(selection);
   const isProcessing = status.kind === "loading-ffmpeg" || status.kind === "processing";
   const isBusy = isPreparingPreview || isProcessing;
@@ -161,7 +162,6 @@ export default function App() {
 
     try {
       const preview = await decodeVideoWaveform(file, previewUrl);
-      if (status.kind === "success") URL.revokeObjectURL(status.outputUrl);
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
 
       previewUrlRef.current = previewUrl;
@@ -198,37 +198,43 @@ export default function App() {
     }
   }
 
+  function handleSettingsChange(nextSettings: AudioSettings) {
+    if (nextSettings.format === settings.format && nextSettings.bitrate === settings.bitrate) {
+      return;
+    }
+
+    setSettings(nextSettings);
+    setStatus({ kind: "idle" });
+  }
+
   const handleSelectionChange = useCallback(
     (start: number, end: number) => {
-      if (!loadedVideo) return;
+      if (!loadedVideo || isProcessing) return;
       const clampedStart = Math.max(0, Math.min(start, loadedVideo.duration - 0.1));
       const clampedEnd = Math.min(loadedVideo.duration, Math.max(end, clampedStart + 0.1));
+      if (clampedStart === selection.startSec && clampedEnd === selection.endSec) return;
+
       setSelection({ startSec: clampedStart, endSec: clampedEnd });
+      setStatus({ kind: "idle" });
       setPlayheadSec((current) =>
         current < 0 ? current : Math.max(clampedStart, Math.min(current, clampedEnd))
       );
     },
-    [loadedVideo]
+    [isProcessing, loadedVideo, selection.endSec, selection.startSec]
   );
 
   const handleStartChange = useCallback(
     (nextStartSec: number) => {
-      if (!loadedVideo) return;
-      const startSec = Math.max(0, Math.min(nextStartSec, selection.endSec - 0.1));
-      setSelection((current) => ({ ...current, startSec }));
-      setPlayheadSec((current) => (current < 0 ? current : Math.max(startSec, current)));
+      handleSelectionChange(Math.min(nextStartSec, selection.endSec - 0.1), selection.endSec);
     },
-    [loadedVideo, selection.endSec]
+    [handleSelectionChange, selection.endSec]
   );
 
   const handleEndChange = useCallback(
     (nextEndSec: number) => {
-      if (!loadedVideo) return;
-      const endSec = Math.min(loadedVideo.duration, Math.max(nextEndSec, selection.startSec + 0.1));
-      setSelection((current) => ({ ...current, endSec }));
-      setPlayheadSec((current) => (current < 0 ? current : Math.min(endSec, current)));
+      handleSelectionChange(selection.startSec, nextEndSec);
     },
-    [loadedVideo, selection.startSec]
+    [handleSelectionChange, selection.startSec]
   );
 
   const handlePlayheadChange = useCallback(
@@ -301,10 +307,16 @@ export default function App() {
       return;
     }
 
+    const request = ++processingRequestRef.current;
+    const isCurrentRequest = () => processingRequestRef.current === request;
+
     try {
       mediaElementRef.current?.pause();
       setStatus({ kind: "loading-ffmpeg", progress: 0 });
-      await loadFFmpeg((progress) => setStatus({ kind: "loading-ffmpeg", progress }));
+      await loadFFmpeg((progress) => {
+        if (isCurrentRequest()) setStatus({ kind: "loading-ffmpeg", progress });
+      });
+      if (!isCurrentRequest()) return;
 
       setStatus({ kind: "processing", progress: 0 });
       const { blob, fileName } = await extractAudio(
@@ -312,8 +324,11 @@ export default function App() {
         settings,
         selection,
         loadedVideo.duration,
-        (progress) => setStatus({ kind: "processing", progress })
+        (progress) => {
+          if (isCurrentRequest()) setStatus({ kind: "processing", progress });
+        }
       );
+      if (!isCurrentRequest()) return;
 
       const outputUrl = URL.createObjectURL(blob);
       setStatus({
@@ -332,6 +347,7 @@ export default function App() {
         output_size_kb: Math.max(1, Math.round(blob.size / 1024)),
       });
     } catch (error) {
+      if (!isCurrentRequest()) return;
       const message = error instanceof Error ? error.message : "Dönüştürme başarısız.";
       setStatus({ kind: "error", message });
       setToast(message);
@@ -344,11 +360,9 @@ export default function App() {
   }
 
   function handleReset() {
+    processingRequestRef.current += 1;
     if (isBusy) {
       terminateFFmpeg();
-    }
-    if (status.kind === "success") {
-      URL.revokeObjectURL(status.outputUrl);
     }
     if (mediaElementRef.current) {
       mediaElementRef.current.pause();
@@ -424,7 +438,7 @@ export default function App() {
                 <button type="button" className="hero-secondary" onClick={handleReset}>
                   Başka Video Seç
                 </button>
-                {status.kind === "idle" ? (
+                {status.kind === "idle" || status.kind === "error" ? (
                   <button
                     type="button"
                     className="hero-primary"
@@ -594,7 +608,7 @@ export default function App() {
 
               <AudioSettingsPanel
                 settings={settings}
-                onSettingsChange={setSettings}
+                onSettingsChange={handleSettingsChange}
                 disabled={isBusy}
               />
             </div>

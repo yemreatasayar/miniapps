@@ -61,23 +61,20 @@ export default function WatermarkPreview({
           : pages.map((page) => page.pageIndex);
 
       try {
-        const previewPageIndices = pages.map((page) => page.pageIndex);
+        const previewPages = pages.filter((page) => targetPageIndices.includes(page.pageIndex));
         const thumbs = await renderWatermarkPreviewPages(
           fileBytes,
           settings,
           targetPageIndices,
-          previewPageIndices,
+          previewPages,
         );
 
         if (!cancelled) {
-          setPreviewThumbsByPage(
-            Object.fromEntries(previewPageIndices.map((pageIndex, index) => [pageIndex, thumbs[index]]))
-          );
+          setPreviewThumbsByPage(thumbs);
           setPreviewError(null);
         }
       } catch {
         if (!cancelled) {
-          setPreviewThumbsByPage({});
           setPreviewError(copy.error);
         }
       }

@@ -40,24 +40,26 @@ button {
   padding: 28px 0 0;
   display: grid;
   grid-template-columns: minmax(0, 1.22fr) minmax(360px, 0.78fr);
+  grid-template-areas:
+    "hero preview"
+    "content preview"
+    "style preview"
+    "history preview";
   gap: 22px;
   align-items: start;
+  align-content: start;
 }
 
-.editor-column,
 .preview-column {
+  grid-area: preview;
   min-width: 0;
-}
-
-.editor-column {
-  display: grid;
-  gap: 18px;
-}
-
-.preview-column {
   position: sticky;
   top: 24px;
 }
+
+.qr-content-card { grid-area: content; }
+.qr-style-card { grid-area: style; }
+.qr-history-card { grid-area: history; }
 
 .hero-card,
 .editor-card,
@@ -68,6 +70,7 @@ button {
 }
 
 .hero-card {
+  grid-area: hero;
   padding: 26px 28px;
 }
 
@@ -194,6 +197,32 @@ button {
 
 .section-header h2 {
   font-size: 23px;
+}
+
+.disclosure-heading {
+  margin: 0 0 18px;
+  font-size: 23px;
+  letter-spacing: -0.04em;
+}
+
+.disclosure-heading button {
+  display: none;
+}
+
+.style-description {
+  margin: 0 0 14px;
+  color: #667085;
+}
+
+.qr-history-card .disclosure-content {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.qr-history-card .history-list,
+.qr-history-card .history-empty {
+  width: 100%;
 }
 
 .hero-actions {
@@ -345,7 +374,6 @@ button {
 }
 
 .warning-list {
-  margin-top: 18px;
   display: grid;
   gap: 8px;
   padding: 14px;
@@ -414,6 +442,20 @@ button {
   gap: 18px;
 }
 
+.preview-card .section-header {
+  margin-bottom: 0;
+}
+
+.export-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.export-controls button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .preview-stage {
   display: grid;
   place-items: center;
@@ -429,8 +471,8 @@ button {
   display: grid;
   place-items: center;
   position: relative;
-  width: calc(var(--qr-size) + 48px);
-  height: calc(var(--qr-size) + 48px);
+  width: min(100%, calc(var(--qr-size) + 48px));
+  aspect-ratio: 1;
   background: var(--qr-background);
   border-radius: 24px;
 }
@@ -445,10 +487,13 @@ button {
   background-position: 0 0, 0 9px, 9px -9px, -9px 0;
 }
 
-.qr-svg,
+.qr-svg {
+  width: 86.96%;
+}
+
 .qr-svg svg {
-  width: var(--qr-size);
-  height: var(--qr-size);
+  width: 100%;
+  height: auto;
   display: block;
 }
 
@@ -496,9 +541,72 @@ button {
 @media (max-width: 1180px) {
   .qr-shell {
     grid-template-columns: 1fr;
+    grid-template-areas: "hero" "content" "preview" "style" "history";
   }
 
-  .type-grid,
+  .preview-column {
+    position: static;
+  }
+
+  .disclosure-heading > span,
+  .disclosure-content:not(.is-open),
+  .qr-history-card .disclosure-content:not(.is-open) {
+    display: none;
+  }
+
+  .type-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .type-chip {
+    min-height: 48px;
+    padding: 8px;
+    text-align: center;
+    font-size: 13px;
+  }
+
+  .type-chip span {
+    display: none;
+  }
+
+  .disclosure-heading {
+    margin: 0;
+  }
+
+  .disclosure-heading button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    text-align: left;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+  }
+
+  .disclosure-heading button::after {
+    content: "";
+    width: 9px;
+    height: 9px;
+    margin-inline-end: 4px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  .disclosure-heading button[aria-expanded="true"]::after {
+    transform: translateY(2px) rotate(225deg);
+  }
+
+  .disclosure-content.is-open {
+    margin-top: 14px;
+  }
+
   .compact-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -535,7 +643,6 @@ button {
     border-radius: 22px;
   }
 
-  .type-grid,
   .field-grid,
   .compact-grid {
     grid-template-columns: 1fr;
@@ -547,8 +654,33 @@ button {
     align-items: stretch;
   }
 
+  .hero-main {
+    gap: 12px;
+  }
+
+  .hero-side {
+    gap: 10px;
+  }
+
+  .hero-logo {
+    height: 64px;
+  }
+
+  .qr-content-card .section-header {
+    margin-bottom: 10px;
+  }
+
+  .qr-content-card .field-stack {
+    margin-top: 12px;
+  }
+
   .preview-stage {
-    min-height: 320px;
+    min-height: 0;
+    padding: 10px;
+  }
+
+  .qr-artboard {
+    width: min(100%, 256px);
   }
 }
 

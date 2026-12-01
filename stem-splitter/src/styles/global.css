@@ -179,8 +179,8 @@ button {
   gap: 16px;
 }
 
-.helper-summary-card,
-.helper-state {
+.helper-state,
+.helper-message {
   display: grid;
   gap: 14px;
 }
@@ -191,16 +191,17 @@ button {
   letter-spacing: -0.04em;
 }
 
-.helper-summary-card strong,
 .helper-state strong {
   font-size: clamp(1.8rem, 3vw, 2.4rem);
   line-height: 1.05;
   letter-spacing: -0.04em;
 }
 
-.helper-summary-card p,
 .helper-state p {
+  margin: 0;
+  color: var(--muted);
   line-height: 1.65;
+  overflow-wrap: anywhere;
 }
 
 .helper-badge {
@@ -220,16 +221,9 @@ button {
   color: #166534;
 }
 
-.helper-badge.is-warmup,
-.helper-badge.is-checking {
+.helper-badge.is-warmup {
   background: rgba(217, 119, 6, 0.12);
   color: #b45309;
-}
-
-.helper-badge.is-offline,
-.helper-badge.is-issue {
-  background: rgba(220, 38, 38, 0.1);
-  color: #b91c1c;
 }
 
 .drop-zone-action {
@@ -249,6 +243,12 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 700;
   text-decoration: none;
 }
 
@@ -451,7 +451,8 @@ button {
 }
 
 .result-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
@@ -466,6 +467,16 @@ button {
 .result-item-meta span {
   display: block;
   line-height: 1.5;
+}
+
+.stem-preview {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.stem-preview audio {
+  display: block;
+  width: 100%;
 }
 
 .download-link {
@@ -493,7 +504,6 @@ button {
   background: white;
 }
 
-.helper-actions .ghost-button[disabled],
 .helper-actions .primary-button[disabled] {
   cursor: not-allowed;
   opacity: 0.55;
@@ -530,8 +540,7 @@ button {
   }
 
   .result-item {
-    align-items: flex-start;
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
 
   .download-link {
@@ -709,6 +718,10 @@ button {
   .hero-panel > .drop-zone {
     min-height: 300px;
     padding: 24px;
+  }
+
+  .hero-panel > .drop-zone.is-disabled:has(.helper-state) {
+    min-height: 0;
   }
 }
 

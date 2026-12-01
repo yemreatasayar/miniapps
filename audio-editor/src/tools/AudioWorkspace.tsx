@@ -58,6 +58,20 @@ function isAudioFile(file: File): boolean {
   return file.type.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(file.name);
 }
 
+function getExportSettingsKey(selection: CutterSelection, settings: AudioProcessingSettings): string {
+  const { converter, normalizationEnabled, normalizer } = settings;
+  return JSON.stringify([
+    selection.startSec,
+    selection.endSec,
+    converter.outputFormat,
+    converter.outputFormat === "mp3" ? converter.mp3Bitrate : converter.wavBitDepth,
+    normalizationEnabled ? normalizer.mode : null,
+    normalizationEnabled
+      ? normalizer.mode === "loudness" ? normalizer.targetLufs : normalizer.targetDbFs
+      : null,
+  ]);
+}
+
 type AudioWorkspaceProps = {
   onToast: (message: string) => void;
 };
@@ -66,24 +80,43 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
   const [audio, setAudio] = useState<LoadedAudio | null>(null);
   const [selection, setSelection] = useState<CutterSelection>({ startSec: 0, endSec: 0 });
   const [settings, setSettings] = useState<AudioProcessingSettings>(loadSettings);
-  const [status, setStatus] = useState<ProcessStatus>({ kind: "idle" });
+  const [processStatus, setStatus] = useState<ProcessStatus>({ kind: "idle" });
   const [playheadSec, setPlayheadSec] = useState(-1);
   const [activeWaveformTarget, setActiveWaveformTarget] = useState<WaveformTarget>("start");
   const [isPlaying, setIsPlaying] = useState(false);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const processingRequestRef = useRef(0);
+  const fileRequestRef = useRef(0);
   const selectionRef = useRef(selection);
-  const resultRef = useRef<HTMLDivElement | null>(null);
+  const exportFeedbackRef = useRef<HTMLDivElement | null>(null);
 
+  const exportSettingsKey = getExportSettingsKey(selection, settings);
+  const isStaleResult =
+    processStatus.kind === "success" &&
+    (processStatus.input !== audio || processStatus.exportSettingsKey !== exportSettingsKey);
+  const status: ProcessStatus = isStaleResult ? { kind: "idle" } : processStatus;
+  const outputUrl = processStatus.kind === "success" ? processStatus.outputUrl : null;
   const isBusy = status.kind === "loading-ffmpeg" || status.kind === "processing";
+  const exportFeedbackKind = isBusy ? "progress" : status.kind;
 
   useEffect(() => {
-    if (status.kind !== "success") return;
-    resultRef.current?.scrollIntoView({
+    if (isStaleResult) {
+      setStatus((current) => current === processStatus ? { kind: "idle" } : current);
+    }
+  }, [isStaleResult, processStatus]);
+
+  useEffect(() => {
+    if (outputUrl) return () => URL.revokeObjectURL(outputUrl);
+  }, [outputUrl]);
+
+  useEffect(() => {
+    if (exportFeedbackKind === "idle") return;
+    exportFeedbackRef.current?.scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       block: "start",
     });
-  }, [status.kind]);
+  }, [exportFeedbackKind]);
 
   useEffect(() => {
     try {
@@ -167,12 +200,13 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
       return;
     }
 
+    const request = ++fileRequestRef.current;
     try {
       const { waveformData, duration } = await decodeAudioFile(file);
+      if (request !== fileRequestRef.current) return;
       const previewUrl = URL.createObjectURL(file);
 
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-      if (status.kind === "success") URL.revokeObjectURL(status.outputUrl);
 
       previewUrlRef.current = previewUrl;
       setAudio({
@@ -193,7 +227,7 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
         audioElementRef.current.src = previewUrl;
       }
     } catch {
-      onToast("Ses dosyası okunamadı.");
+      if (request === fileRequestRef.current) onToast("Ses dosyası okunamadı.");
     }
   }
 
@@ -323,22 +357,32 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
       return;
     }
 
+    const request = ++processingRequestRef.current;
+    const isCurrentRequest = () => processingRequestRef.current === request;
+
     try {
-      if (status.kind === "success") URL.revokeObjectURL(status.outputUrl);
       setStatus({ kind: "loading-ffmpeg", progress: 0 });
-      await loadFFmpeg((progress) => setStatus({ kind: "loading-ffmpeg", progress }));
+      await loadFFmpeg((progress) => {
+        if (isCurrentRequest()) setStatus({ kind: "loading-ffmpeg", progress });
+      });
+      if (!isCurrentRequest()) return;
 
       const label = "Ses düzenleniyor...";
       setStatus({ kind: "processing", progress: 0, label });
-      const { blob, fileName } = await processAudio(audio, selection, settings, (progress) =>
-        setStatus({ kind: "processing", progress, label })
+      const { blob, fileName } = await processAudio(audio, selection, settings, (progress) => {
+        if (isCurrentRequest()) setStatus({ kind: "processing", progress, label });
+      }
       );
+      if (!isCurrentRequest()) return;
 
       setStatus({
         kind: "success",
         outputUrl: URL.createObjectURL(blob),
         outputFileName: fileName,
         outputSize: blob.size,
+        outputFormat: settings.converter.outputFormat,
+        exportSettingsKey,
+        input: audio,
       });
       trackProcessSuccess({
         process_type: "audio_edit",
@@ -350,6 +394,7 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
         output_size_kb: Math.max(1, Math.round(blob.size / 1024)),
       });
     } catch (error) {
+      if (!isCurrentRequest()) return;
       const message = error instanceof Error ? error.message : "Ses işlenemedi.";
       setStatus({ kind: "error", message });
       onToast(message);
@@ -362,13 +407,13 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
   }
 
   function handleReset(): void {
+    processingRequestRef.current += 1;
     if (isBusy) terminateFFmpeg();
     handleStop();
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
       previewUrlRef.current = null;
     }
-    if (status.kind === "success") URL.revokeObjectURL(status.outputUrl);
     setAudio(null);
     setSelection({ startSec: 0, endSec: 0 });
     setActiveWaveformTarget("start");
@@ -433,30 +478,6 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
               </div>
             </div>
           </section>
-
-          {isBusy && (status.kind === "loading-ffmpeg" || status.kind === "processing") ? (
-            <ProgressPanel status={status} />
-          ) : null}
-
-          {status.kind === "error" ? <div className="status-banner is-error">{status.message}</div> : null}
-
-          {status.kind === "success" ? (
-            <div ref={resultRef} className="result-anchor" role="status">
-              <ResultPanel
-                outputUrl={status.outputUrl}
-                outputFileName={status.outputFileName}
-                outputSize={status.outputSize}
-                originalSize={audio.fileSize}
-                onDownload={() =>
-                  trackAppEvent("export_download", {
-                    export_format: settings.converter.outputFormat,
-                    file_count: 1,
-                  })
-                }
-                onReset={handleReset}
-              />
-            </div>
-          ) : null}
 
           <section className="workspace-section waveform-section">
             <div className="section-header">
@@ -546,18 +567,23 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
                 <strong>{formatTime(selectionDuration)}</strong>
               </div>
               <div className="waveform-actions">
-              <button
-                type="button"
-                className="waveform-playback-toggle"
-                onClick={handleTogglePlayback}
-                disabled={isBusy}
-                aria-pressed={isPlaying}
-              >
-                {isPlaying ? "Duraklat" : "Oynat"}
-              </button>
-              <button type="button" className="hero-primary" onClick={() => void handleProcess()} disabled={isBusy}>
-                Dışa Aktar
-              </button>
+                <button
+                  type="button"
+                  className="waveform-playback-toggle"
+                  onClick={handleTogglePlayback}
+                  disabled={isBusy}
+                  aria-pressed={isPlaying}
+                >
+                  {isPlaying ? "Duraklat" : "Oynat"}
+                </button>
+                <button
+                  type="button"
+                  className="hero-primary desktop-export-button"
+                  onClick={() => void handleProcess()}
+                  disabled={isBusy}
+                >
+                  Dışa Aktar
+                </button>
               </div>
             </div>
           </section>
@@ -758,6 +784,53 @@ export default function AudioWorkspace({ onToast }: AudioWorkspaceProps) {
             </section>
           </div>
 
+          <div className="workspace-section mobile-export">
+            <div className="mobile-export-summary" id="audio-export-summary">
+              <span>Seçim süresi</span>
+              <strong>{formatTime(selectionDuration)}</strong>
+              <span>Çıktı formatı</span>
+              <strong>{formatSummary}</strong>
+            </div>
+            <button
+              type="button"
+              className="hero-primary"
+              aria-describedby="audio-export-summary"
+              onClick={() => void handleProcess()}
+              disabled={isBusy}
+            >
+              Dışa Aktar
+            </button>
+          </div>
+
+          {status.kind !== "idle" ? (
+            <div ref={exportFeedbackRef} className="result-anchor">
+              {status.kind === "loading-ffmpeg" || status.kind === "processing" ? (
+                <ProgressPanel status={status} />
+              ) : null}
+
+              {status.kind === "error" ? (
+                <div className="status-banner is-error">{status.message}</div>
+              ) : null}
+
+              {status.kind === "success" ? (
+                <div role="status">
+                  <ResultPanel
+                    outputUrl={status.outputUrl}
+                    outputFileName={status.outputFileName}
+                    outputSize={status.outputSize}
+                    originalSize={audio.fileSize}
+                    onDownload={() =>
+                      trackAppEvent("export_download", {
+                        export_format: status.outputFormat,
+                        file_count: 1,
+                      })
+                    }
+                    onReset={handleReset}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </>
       )}
     </div>

@@ -48,7 +48,7 @@ export default function CompareSlider({ originalUrl, resultUrl }: Props) {
       <div className="compare-stage" ref={stageRef}>
         <div className="compare-layer compare-layer-original">
           <img src={originalUrl} alt="Orijinal görsel" className="compare-image" />
-          <span className="compare-label compare-label-left">Önce</span>
+          <span className="compare-label compare-label-right">Önce</span>
         </div>
 
         <div
@@ -56,7 +56,7 @@ export default function CompareSlider({ originalUrl, resultUrl }: Props) {
           style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
         >
           <img src={resultUrl} alt="Arka plan kaldırılmış görsel" className="compare-image" />
-          <span className="compare-label compare-label-right">Sonra</span>
+          <span className="compare-label compare-label-left">Sonra</span>
         </div>
 
         <div

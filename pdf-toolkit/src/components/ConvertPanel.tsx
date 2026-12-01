@@ -2,6 +2,9 @@ import { useRef, useState } from "react";
 import type { ConvertHelperStatus } from "../lib/convert-client";
 import { supportedConvertAcceptValue } from "../lib/convert-client";
 import { getPdfLocale, pdfCopy } from "../lib/i18n";
+import type { ImageExportFormat } from "../lib/types";
+
+type PdfImageFormat = Exclude<ImageExportFormat, "pdf">;
 
 type ConvertPanelProps = {
   helperStatus: ConvertHelperStatus | null;
@@ -13,6 +16,14 @@ type ConvertPanelProps = {
   onFilesSelected: (files: File[]) => void;
   onConvert: () => void;
   onDownload: () => void;
+  sourcePdf?: {
+    fileName: string;
+    imageFormat: PdfImageFormat;
+    onImageFormatChange: (format: PdfImageFormat) => void;
+    onExportImages: () => void;
+    onExportText: () => void;
+    onExportTables: () => void;
+  };
 };
 
 export default function ConvertPanel({
@@ -25,10 +36,11 @@ export default function ConvertPanel({
   onFilesSelected,
   onConvert,
   onDownload,
+  sourcePdf,
 }: ConvertPanelProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const copy = pdfCopy[getPdfLocale()].convert;
+  const { convert: copy, toolbar } = pdfCopy[getPdfLocale()];
 
   const officeAvailable = helperStatus?.officeAvailable === true;
   const officeLabel = helperStatus?.helperDisabled
@@ -49,6 +61,32 @@ export default function ConvertPanel({
 
   return (
     <section className="convert-panel">
+      {sourcePdf && (
+        <section className="convert-source-pdf">
+          <div className="section-header">
+            <div>
+              <h2>{copy.fromPdfTitle}</h2>
+              <p>{sourcePdf.fileName}</p>
+            </div>
+          </div>
+          <div className="convert-pdf-actions">
+            <div className="toolbar-export-group">
+              <select
+                aria-label={toolbar.exportFormatLabel}
+                value={sourcePdf.imageFormat}
+                onChange={(event) => sourcePdf.onImageFormatChange(event.target.value as PdfImageFormat)}
+                disabled={busy}
+              >
+                <option value="png">PNG</option>
+                <option value="jpg">JPG</option>
+              </select>
+              <button type="button" onClick={sourcePdf.onExportImages} disabled={busy}>{copy.imagesButton}</button>
+            </div>
+            <button type="button" onClick={sourcePdf.onExportText} disabled={busy}>{copy.docxButton}</button>
+            <button type="button" onClick={sourcePdf.onExportTables} disabled={busy}>{copy.tablesButton}</button>
+          </div>
+        </section>
+      )}
       <input
         ref={inputRef}
         type="file"
@@ -81,21 +119,25 @@ export default function ConvertPanel({
         onClick={() => inputRef.current?.click()}
         onDragOver={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           setIsDragging(true);
         }}
         onDragEnter={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           setIsDragging(true);
         }}
         onDragLeave={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
           setIsDragging(false);
         }}
         onDrop={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           setIsDragging(false);
-          pickFiles(event.dataTransfer.files);
+          if (!busy) pickFiles(event.dataTransfer.files);
         }}
         disabled={busy}
       >

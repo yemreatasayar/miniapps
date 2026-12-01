@@ -1,10 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import DropZone from "./components/DropZone";
 import ImageGrid from "./components/ImageGrid";
 import Toast from "./components/Toast";
 import {
   IMAGE_INPUT_ACCEPT,
-  buildOutputFileName,
   downloadAsZip,
   downloadBlob,
   isSupportedImageFile,
@@ -15,10 +14,6 @@ import { trackAppEvent, trackProcessSuccess } from "./lib/analytics";
 import type { OutputFormat, SanitizableImage } from "./lib/types";
 import WorkspaceFileDrop from "./components/WorkspaceFileDrop";
 
-function formatCountLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
 const isDistribution = window.location.hostname === "miniapps.tr";
 
 export default function App() {
@@ -26,13 +21,12 @@ export default function App() {
   const [images, setImages] = useState<SanitizableImage[]>([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportResults, setExportResults] = useState(new Map<string, boolean | null>());
   const [toast, setToast] = useState<string | null>(null);
   const loadMoreRef = useRef<HTMLInputElement | null>(null);
 
-  const filesWithMetadata = useMemo(
-    () => images.filter((image) => image.metadata.hasExif || image.metadata.hasGps).length,
-    [images]
-  );
+  const filesWithGps = images.filter((image) => image.metadata.hasGps === true).length;
+  const filesWithUnknownGps = images.filter((image) => image.metadata.hasGps === null).length;
   const outputFormat = images[0]?.outputFormat ?? "jpg";
 
   async function handleFilesSelected(files: File[]) {
@@ -69,10 +63,11 @@ export default function App() {
 
     try {
       setExporting(true);
+      setExportResults(new Map());
       const entries = await Promise.all(
         images.map(async (image) => ({
-          blob: await sanitizeImage(image),
-          fileName: buildOutputFileName(image),
+          id: image.id,
+          ...(await sanitizeImage(image)),
         }))
       );
 
@@ -82,6 +77,7 @@ export default function App() {
       } else {
         await downloadAsZip(entries, "clean-images.zip");
       }
+      setExportResults(new Map(entries.map(({ id, hasGps }) => [id, hasGps])));
 
       trackProcessSuccess({
         process_type: "metadata_clean",
@@ -92,7 +88,9 @@ export default function App() {
         export_format: entries.length === 1 ? outputFormat : "zip",
         file_count: entries.length,
       });
-      setToast(`${formatCountLabel(entries.length, "görsel", "görsel")} için temiz kopya hazırlandı.`);
+      setToast(entries.every((entry) => entry.hasGps === false)
+        ? "İndirilen kopyalarda GPS bulunmadığı doğrulandı."
+        : "Kopyalar indirildi. GPS sonuçlarını dosya kartlarından kontrol et.");
     } catch (error) {
       trackAppEvent("process_error", {
         process_type: "metadata_clean",
@@ -106,6 +104,7 @@ export default function App() {
   }
 
   function handleOutputFormatChange(nextFormat: OutputFormat) {
+    setExportResults(new Map());
     setImages((current) => current.map((image) => ({ ...image, outputFormat: nextFormat })));
   }
 
@@ -159,9 +158,15 @@ export default function App() {
                     <span>dosya hazır</span>
                   </span>
                   <span className="summary-pill">
-                    <strong>{filesWithMetadata}</strong>
-                    <span>iz bulundu</span>
+                    <strong>{filesWithGps}</strong>
+                    <span>GPS bulundu</span>
                   </span>
+                  {filesWithUnknownGps > 0 && (
+                    <span className="summary-pill">
+                      <strong>{filesWithUnknownGps}</strong>
+                      <span>GPS belirlenemedi</span>
+                    </span>
+                  )}
                   <span className="summary-pill">
                     <strong>{outputFormat.toUpperCase()}</strong>
                     <span>çıktı formatı</span>
@@ -177,7 +182,7 @@ export default function App() {
 
                   <label className="select-field">
                     <span>Çıktı formatı</span>
-                    <select value={outputFormat} onChange={(event) => handleOutputFormatChange(event.target.value as OutputFormat)}>
+                    <select value={outputFormat} disabled={exporting} onChange={(event) => handleOutputFormatChange(event.target.value as OutputFormat)}>
                       <option value="jpg">JPG</option>
                       <option value="png">PNG</option>
                       <option value="webp">WebP</option>
@@ -194,7 +199,7 @@ export default function App() {
             </div>
 
             <div className="workspace-main">
-              <ImageGrid images={images} />
+              <ImageGrid images={images} exportResults={exportResults} />
             </div>
         </WorkspaceFileDrop>
       )}

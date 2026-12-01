@@ -53,6 +53,7 @@ export async function loadFFmpeg(onProgress: (progress: number) => void): Promis
   }
 
   const ffmpeg = new FFmpeg();
+  ffmpegInstance = ffmpeg;
 
   loadPromise = (async () => {
     broadcast(0.1);
@@ -61,7 +62,6 @@ export async function loadFFmpeg(onProgress: (progress: number) => void): Promis
     broadcast(0.2);
 
     await loadWithTimeout(ffmpeg, coreURL, wasmURL);
-    ffmpegInstance = ffmpeg;
   })();
 
   // progress callback'i bu tek işlem için tutuyoruz
@@ -71,13 +71,13 @@ export async function loadFFmpeg(onProgress: (progress: number) => void): Promis
 
   try {
     await loadPromise;
-    onProgress(1);
+    if (ffmpegInstance === ffmpeg) onProgress(1);
   } catch (error) {
-    terminateFFmpeg();
+    if (ffmpegInstance === ffmpeg) terminateFFmpeg();
     throw error;
+  } finally {
+    if (ffmpegInstance === ffmpeg) loadPromise = null;
   }
-
-  loadPromise = null;
 }
 
 export function getFFmpeg(): FFmpeg {

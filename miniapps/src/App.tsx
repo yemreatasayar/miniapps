@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Customer = {
   id: string;
@@ -266,6 +266,8 @@ export default function App() {
   );
   const [customerName, setCustomerName] = useState("");
   const [customerCity, setCustomerCity] = useState("");
+  const [isCustomerFormOpen, setCustomerFormOpen] = useState(false);
+  const createCustomerToggle = useRef<HTMLButtonElement>(null);
   const [editCustomerName, setEditCustomerName] = useState("");
   const [editCustomerCity, setEditCustomerCity] = useState("");
   const [customerEditMessage, setCustomerEditMessage] = useState("");
@@ -379,6 +381,8 @@ export default function App() {
     setSelectedCustomerId(nextCustomer.id);
     setCustomerName("");
     setCustomerCity("");
+    setCustomerFormOpen(false);
+    createCustomerToggle.current?.focus();
   }
 
   function openDangerZone(): void {
@@ -645,38 +649,56 @@ export default function App() {
           <img className="brand-logo" src={assetUrl("miniapps-logo.svg")} alt="miniapps" />
         </div>
 
-        <section className="customer-create-card">
-          <label className="sidebar-field">
-            <input
-              value={customerName}
-              onChange={(event) => setCustomerName(event.target.value)}
-              placeholder="Yeni Müşteri"
-            />
-          </label>
-          <label className="sidebar-field">
-            <input
-              value={customerCity}
-              onChange={(event) => setCustomerCity(event.target.value)}
-              placeholder="Şehir veya Etiket"
-            />
-          </label>
-          <button type="button" className="create-button" onClick={handleCreateCustomer}>
-            Oluştur
-          </button>
-        </section>
-
-        <section className="customer-list">
-          {customers.map((customer) => (
-            <button
-              key={customer.id}
-              type="button"
-              className={`customer-list-item ${customer.id === selectedCustomerId ? "is-active" : ""}`}
-              onClick={() => setSelectedCustomerId(customer.id)}
+        <section className="customer-controls">
+          <label className="customer-picker">
+            <span>Seçili müşteri</span>
+            <select
+              value={selectedCustomer?.id ?? ""}
+              onChange={(event) => setSelectedCustomerId(event.target.value)}
+              disabled={customers.length === 0}
             >
-              <strong>{customer.name}</strong>
-              <span>{customer.city}</span>
-            </button>
-          ))}
+              {customers.length === 0 ? <option value="">Müşteri yok</option> : null}
+              {customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>{customer.name} · {customer.city}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            ref={createCustomerToggle}
+            className="customer-create-toggle"
+            type="button"
+            aria-expanded={isCustomerFormOpen}
+            aria-controls="customer-create-form"
+            onClick={() => setCustomerFormOpen((open) => !open)}
+          >
+            Yeni müşteri ekle
+          </button>
+          <form
+            id="customer-create-form"
+            className="customer-create-card"
+            hidden={!isCustomerFormOpen}
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleCreateCustomer();
+            }}
+          >
+            <label className="sidebar-field">
+              <span>Müşteri adı</span>
+              <input
+                required
+                value={customerName}
+                onChange={(event) => setCustomerName(event.target.value)}
+              />
+            </label>
+            <label className="sidebar-field">
+              <span>Şehir veya etiket</span>
+              <input
+                value={customerCity}
+                onChange={(event) => setCustomerCity(event.target.value)}
+              />
+            </label>
+            <button type="submit" className="create-button">Oluştur</button>
+          </form>
         </section>
 
         <button type="button" className="danger-entry" onClick={openDangerZone}>

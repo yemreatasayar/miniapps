@@ -50,6 +50,7 @@ const isDistribution = window.location.hostname === "miniapps.tr";
 export default function App() {
   const logoUrl = `${import.meta.env.BASE_URL}assets/csv-toolkit-logo.svg`;
   const [csvData, setCsvData] = useState<CsvData | null>(null);
+  const [previousCleanData, setPreviousCleanData] = useState<CsvData | null>(null);
   const [columns, setColumns] = useState<ColumnState[]>([]);
   const [filterRules, setFilterRules] = useState<FilterRule[]>([]);
   const [filterMode, setFilterMode] = useState<FilterMode>("and");
@@ -82,6 +83,23 @@ export default function App() {
     return applyColumns(filteredData, columns);
   }, [columns, filteredData]);
 
+  const replacePreview = useMemo(() => {
+    if (!csvData) return null;
+    if (!replaceRules.some((rule) => rule.find || rule.wholeCell)) {
+      return { data: csvData, changedCells: 0 };
+    }
+    const data = applyReplace(csvData, replaceRules);
+    const changedCells = data.rows.reduce((total, row, rowIndex) =>
+      total + row.reduce((count, cell, columnIndex) =>
+        count + (cell !== csvData.rows[rowIndex]?.[columnIndex] ? 1 : 0), 0), 0);
+    return { data, changedCells };
+  }, [csvData, replaceRules]);
+
+  const dedupePreview = useMemo(
+    () => csvData ? applyDedupe(csvData, dedupeKeys) : null,
+    [csvData, dedupeKeys]
+  );
+
   async function handleFileSelected(file: File) {
     const startedAt = performance.now();
     try {
@@ -92,6 +110,7 @@ export default function App() {
       setBusy(true);
       const data = await readCsvFile(file, encoding);
       setCsvData(data);
+      setPreviousCleanData(null);
       setColumns(
         data.headers.map((name, index) => ({
           name,
@@ -123,16 +142,17 @@ export default function App() {
   }
 
   function handleApplyReplace() {
-    if (!csvData) return;
-    const updated = applyReplace(csvData, replaceRules);
-    setCsvData(updated);
+    if (!csvData || !replacePreview || replacePreview.changedCells === 0) return;
+    setPreviousCleanData(csvData);
+    setCsvData(replacePreview.data);
     setToast("Değiştirme uygulandı.");
     trackProcessSuccess({ process_type: "replace" });
   }
 
   function handleApplyDedupe() {
-    if (!csvData) return;
-    const { data: updated, removedCount } = applyDedupe(csvData, dedupeKeys);
+    if (!csvData || !dedupePreview) return;
+    const { data: updated, removedCount } = dedupePreview;
+    if (removedCount > 0) setPreviousCleanData(csvData);
     setCsvData(updated);
     setLastDedupeResult(removedCount);
     setToast(removedCount > 0 ? `${removedCount} tekrarlı satır silindi.` : "Tekrarlı satır bulunamadı.");
@@ -163,6 +183,7 @@ export default function App() {
 
   function handleMerge(result: CsvData) {
     setCsvData(result);
+    setPreviousCleanData(null);
     setColumns(
       result.headers.map((name, index) => ({
         name,
@@ -182,6 +203,7 @@ export default function App() {
 
   function handleReset() {
     setCsvData(null);
+    setPreviousCleanData(null);
     setColumns([]);
     setFilterRules([]);
     setFilterMode("and");
@@ -254,6 +276,16 @@ export default function App() {
                     replaceRules={replaceRules}
                     dedupeKeys={dedupeKeys}
                     lastResult={lastDedupeResult}
+                    changedCells={replacePreview?.changedCells ?? 0}
+                    removedCount={dedupePreview?.removedCount ?? 0}
+                    canUndo={previousCleanData !== null}
+                    onUndo={() => {
+                      if (!previousCleanData) return;
+                      setCsvData(previousCleanData);
+                      setPreviousCleanData(null);
+                      setLastDedupeResult(null);
+                      setToast("Son temizlik geri alındı.");
+                    }}
                     onReplaceRulesChange={setReplaceRules}
                     onDedupeKeysChange={setDedupeKeys}
                     onApplyReplace={handleApplyReplace}

@@ -2,6 +2,7 @@ import type { SanitizableImage } from "../lib/types";
 
 type ImageGridProps = {
   images: SanitizableImage[];
+  exportResults: ReadonlyMap<string, boolean | null>;
 };
 
 function formatBytes(size: number): string {
@@ -16,7 +17,13 @@ function formatBytes(size: number): string {
   return `${value.toFixed(1)} ${units[unitIndex]}`;
 }
 
-export default function ImageGrid({ images }: ImageGridProps) {
+function outputGpsLabel(hasGps: boolean | null | undefined): string | null {
+  if (hasGps === undefined) return null;
+  if (hasGps === null) return "İndirilen kopyada GPS kontrolü başarısız.";
+  return hasGps ? "İndirilen kopyada GPS bulundu." : "İndirilen kopyada GPS yok (doğrulandı).";
+}
+
+export default function ImageGrid({ images, exportResults }: ImageGridProps) {
   return (
     <section className="image-grid">
       {images.map((image) => (
@@ -37,34 +44,33 @@ export default function ImageGrid({ images }: ImageGridProps) {
 
             <div className="chip-row">
               <span className={`status-chip${image.metadata.hasExif ? " is-active" : ""}`}>
-                {image.metadata.hasExif ? "EXIF bulundu" : "EXIF yok"}
+                {image.metadata.hasExif === null ? "EXIF belirlenemedi" : image.metadata.hasExif ? "EXIF bulundu" : "EXIF yok"}
               </span>
               <span className={`status-chip${image.metadata.hasGps ? " is-danger" : ""}`}>
-                {image.metadata.hasGps ? "GPS bulundu" : "GPS yok"}
+                {image.metadata.hasGps === null ? "GPS belirlenemedi" : image.metadata.hasGps ? "GPS bulundu" : "GPS yok"}
               </span>
-              <span className="status-chip">Etiket: {image.metadata.tagCount}</span>
+              {image.metadata.tagCount !== null && <span className="status-chip">Etiket: {image.metadata.tagCount}</span>}
             </div>
 
             <dl className="detail-grid">
               <div>
                 <dt>Kamera</dt>
-                <dd>{image.metadata.camera ?? "Bulunamadı"}</dd>
+                <dd>{image.metadata.camera ?? (image.metadata.hasExif === null ? "Belirlenemedi" : "Bulunamadı")}</dd>
               </div>
               <div>
                 <dt>Çekim</dt>
-                <dd>{image.metadata.capturedAt ?? "Bulunamadı"}</dd>
+                <dd>{image.metadata.capturedAt ?? (image.metadata.hasExif === null ? "Belirlenemedi" : "Bulunamadı")}</dd>
               </div>
               <div>
                 <dt>Yön</dt>
-                <dd>{image.metadata.orientation ?? "Standart"}</dd>
-              </div>
-              <div>
-                <dt>Sonuç</dt>
-                <dd>{image.metadata.hasExif || image.metadata.hasGps ? "Temizlenecek" : "Yine de temiz kopya üretilecek"}</dd>
+                <dd>{image.metadata.orientation ?? (image.metadata.hasExif === null ? "Belirlenemedi" : "Standart")}</dd>
               </div>
             </dl>
 
-            {image.metadata.parseWarning ? <p className="inline-note">{image.metadata.parseWarning}</p> : null}
+            {image.metadata.hasExif === null && <p className="inline-note">Metadata okunamadı. Yine de bir kopya üretilebilir.</p>}
+            <div aria-live="polite">
+              {exportResults.has(image.id) && <p className="inline-note">{outputGpsLabel(exportResults.get(image.id))}</p>}
+            </div>
           </div>
         </article>
       ))}

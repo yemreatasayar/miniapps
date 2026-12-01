@@ -4,7 +4,15 @@ export type ProcessStatus =
   | { kind: "idle" }
   | { kind: "loading-ffmpeg"; progress: number }
   | { kind: "processing"; progress: number; label: string }
-  | { kind: "success"; outputUrl: string; outputFileName: string; outputSize: number }
+  | {
+      kind: "success";
+      outputUrl: string;
+      outputFileName: string;
+      outputSize: number;
+      outputFormat: AudioFormat;
+      exportSettingsKey: string;
+      input: LoadedAudio;
+    }
   | { kind: "error"; message: string };
 
 export type LoadedAudio = {

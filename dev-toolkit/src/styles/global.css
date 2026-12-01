@@ -162,6 +162,10 @@ select {
   gap: 10px;
 }
 
+.tool-selector {
+  display: none;
+}
+
 .tool-tab {
   min-height: auto;
   padding: 16px;
@@ -180,6 +184,27 @@ select {
 
 .tool-tab.is-active span {
   color: rgba(255, 255, 255, 0.72);
+}
+
+.tool-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border: 1px solid #d5c7f5;
+  border-radius: 12px;
+  background: #f7f3ff;
+}
+
+.tool-suggestion button {
+  cursor: pointer;
+  padding: 8px 12px;
+  border: 1px solid #c8b7ef;
+  border-radius: 8px;
+  background: white;
+  color: #38216e;
 }
 
 .tool-stage {
@@ -287,6 +312,15 @@ select {
   .action-row {
     grid-template-columns: 1fr;
   }
+
+  .tool-sidebar-copy,
+  .tool-list {
+    display: none;
+  }
+
+  .tool-selector {
+    display: block;
+  }
 }
 
 @media (max-width: 720px) {
@@ -296,9 +330,16 @@ select {
 
   .app-header,
   .workspace-shell,
-  .panel-frame,
-  .tool-sidebar {
+  .panel-frame {
     padding: 18px;
+  }
+
+  .workspace-shell {
+    gap: 18px;
+  }
+
+  .tool-sidebar {
+    padding: 0;
   }
 
   .brand-lockup {

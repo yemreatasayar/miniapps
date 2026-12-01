@@ -1661,8 +1661,9 @@ export default function App() {
                 <button type="button" className="button button--primary" onClick={() => void handleSync()} disabled={!isReadyForOverview || isSyncing}>
                   {isSyncing ? "Güncelleniyor..." : "Verileri Güncelle"}
                 </button>
+                <span>Son 60 gün ve bugün senkronize edilir.</span>
               </div>
-              <div className="topbar__control-row">
+              {activePage === "overview" && <div className="topbar__control-row">
                 <div className="range-switcher" aria-label="Tarih aralığı">
                   {ranges.map((item) => (
                     <button
@@ -1686,7 +1687,7 @@ export default function App() {
                   <span className="compare-toggle__knob" aria-hidden="true" />
                   Önceki dönemle karşılaştır
                 </button>
-              </div>
+              </div>}
             </div>
           ) : (
             <div className="topbar__actions">
@@ -2103,7 +2104,7 @@ function ReportsPage(props: {
           </label>
 
           <label className="field">
-            <span>Tarih</span>
+            <span>Rapor tarihi</span>
             <select value={reportDateFilter} onChange={(event) => onDateFilterChange(event.target.value)}>
               <option value="all">Tümü</option>
               {reportDateOptions.map((date) => (

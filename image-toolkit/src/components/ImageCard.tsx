@@ -68,8 +68,8 @@ export default function ImageCard({
       <div className="image-card-actions">
         <button type="button" onClick={() => onRotate("ccw")}>↺</button>
         <button type="button" onClick={() => onRotate("cw")}>↻</button>
-        <button type="button" onClick={onFlipH}>Flip H</button>
-        <button type="button" onClick={onFlipV}>Flip V</button>
+        <button type="button" onClick={onFlipH} aria-pressed={flipH}>Yatay aynala</button>
+        <button type="button" onClick={onFlipV} aria-pressed={flipV}>Dikey aynala</button>
         <button type="button" className={image.crop?.enabled ? "is-active" : ""} onClick={onCropRequest}>
           {image.crop?.enabled ? "Kırpıldı" : "Kırp"}
         </button>

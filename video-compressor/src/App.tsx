@@ -91,7 +91,12 @@ export default function App() {
     segments: [],
   }));
   const [status, setStatus] = useState<ProcessStatus>({ kind: "idle" });
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewProgress, setPreviewProgress] = useState(0);
+  const [previewPlaybackError, setPreviewPlaybackError] = useState(false);
   const resultRef = useRef<HTMLDivElement | null>(null);
+  const fileRequestRef = useRef(0);
   useEffect(() => {
     if (status.kind !== "success") return;
     resultRef.current?.scrollIntoView({
@@ -101,7 +106,16 @@ export default function App() {
   }, [status.kind]);
   const [toast, setToast] = useState<string | null>(null);
 
-  const isBusy = status.kind === "loading-ffmpeg" || status.kind === "processing";
+  const isBusy = previewBusy || status.kind === "loading-ffmpeg" || status.kind === "processing";
+
+  useEffect(() => {
+    setPreviewUrl(null);
+    setPreviewPlaybackError(false);
+  }, [settings, loadedVideo]);
+
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   useEffect(() => {
     const { segments: _, ...toStore } = settings;
@@ -127,14 +141,27 @@ export default function App() {
       (segs.length === 1 && (segs[0].start > 0.1 || segs[0].end < loadedVideo.duration - 0.1));
   }, [settings.segments, loadedVideo]);
 
+  function handleSettingsChange(nextSettings: ProcessSettings) {
+    if (isBusy || (
+      nextSettings.outputFormat === settings.outputFormat &&
+      nextSettings.videoCrf === settings.videoCrf &&
+      nextSettings.includeAudio === settings.includeAudio &&
+      nextSettings.audioBitrate === settings.audioBitrate &&
+      nextSettings.segments === settings.segments
+    )) return;
+
+    setSettings(nextSettings);
+    if (status.kind === "success") setStatus({ kind: "idle" });
+  }
+
   const handleFileSelected = useCallback(async (file: File) => {
     if (!file.type.startsWith("video/")) {
       setToast(t.notVideoFile);
       return;
     }
-    if (status.kind === "success") URL.revokeObjectURL(status.outputUrl);
-
+    const request = ++fileRequestRef.current;
     const { duration, width, height } = await getVideoMetadata(file);
+    if (request !== fileRequestRef.current) return;
     const previewUrl = URL.createObjectURL(file);
 
     setLoadedVideo({ file, fileName: file.name, fileSize: file.size, duration, width, height, previewUrl });
@@ -143,7 +170,7 @@ export default function App() {
       segments: [{ id: crypto.randomUUID(), start: 0, end: Math.max(duration, 0.1) }],
     }));
     setStatus({ kind: "idle" });
-  }, [status, t]);
+  }, [t]);
 
   async function handleProcess() {
     if (!loadedVideo) return;
@@ -208,6 +235,43 @@ export default function App() {
     }
   }
 
+  async function handlePreview() {
+    if (!loadedVideo || isBusy) return;
+    const segment = [...settings.segments]
+      .filter((item) => item.end - item.start > 0.1)
+      .sort((a, b) => a.start - b.start)[0];
+    if (!segment) return;
+
+    const previewSettings = {
+      ...settings,
+      segments: [{ ...segment, end: Math.min(segment.end, segment.start + 5) }],
+    };
+    setPreviewUrl(null);
+    setPreviewPlaybackError(false);
+    setPreviewBusy(true);
+    setPreviewProgress(0);
+    try {
+      let output: { blob: Blob; fileName: string };
+      if (isWebCodecsDebugForced()) {
+        await loadFFmpeg(() => {});
+        output = await processVideo(loadedVideo, previewSettings, setPreviewProgress);
+      } else {
+        try {
+          output = await processVideoWithNativeHelper(loadedVideo, previewSettings, setPreviewProgress);
+        } catch (error) {
+          if (!(error instanceof NativeHelperUnavailableError)) throw error;
+          await loadFFmpeg(() => {});
+          output = await processVideo(loadedVideo, previewSettings, setPreviewProgress);
+        }
+      }
+      setPreviewUrl(URL.createObjectURL(output.blob));
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : t.previewUnavailable);
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
+
   function handleReset() {
     if (isBusy) terminateFFmpeg();
     if (status.kind === "success") URL.revokeObjectURL(status.outputUrl);
@@ -260,7 +324,7 @@ export default function App() {
               <p className="hero-description">{fileSummary}</p>
             </div>
             <div className="hero-actions hero-actions-loaded">
-              <button type="button" className="hero-secondary" onClick={handleReset}>
+              <button type="button" className="hero-secondary" onClick={handleReset} disabled={isBusy}>
                 {t.changeVideo}
               </button>
               {canProcess ? (
@@ -295,17 +359,48 @@ export default function App() {
               ) : null}
             </div>
 
-            <CutPanel video={loadedVideo} settings={settings} onSettingsChange={setSettings} disabled={isBusy} />
+            <CutPanel video={loadedVideo} settings={settings} onSettingsChange={handleSettingsChange} disabled={isBusy} />
 
             <div className="settings-summary-grid">
               <CompressPanel
                 settings={settings}
-                onSettingsChange={setSettings}
+                onSettingsChange={handleSettingsChange}
                 onProcess={() => void handleProcess()}
                 canProcess={Boolean(canProcess)}
                 disabled={isBusy}
               />
               <section className="workspace-section info-card summary-panel">
+                <section className="compression-preview" aria-labelledby="compression-preview-title">
+                  <div className="section-header">
+                    <div>
+                      <h2 id="compression-preview-title">{t.previewTitle}</h2>
+                      <p>{t.previewDescription}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="hero-secondary compression-preview-button"
+                    onClick={() => void handlePreview()}
+                    disabled={isBusy || settings.segments.every((segment) => segment.end - segment.start <= 0.1)}
+                  >
+                    {previewBusy ? `${Math.round(previewProgress * 100)}%` : t.previewButton}
+                  </button>
+                  {previewUrl && (
+                    <video
+                      className="video-preview compression-preview-player"
+                      controls
+                      playsInline
+                      aria-label={t.previewTitle}
+                      src={previewUrl}
+                      onError={() => setPreviewPlaybackError(true)}
+                    />
+                  )}
+                  {previewPlaybackError && (
+                    <p className="status-banner is-error compression-preview-error" role="status">
+                      {t.previewPlaybackUnavailable}
+                    </p>
+                  )}
+                </section>
                 <div className="section-header">
                   <div><h2>{t.summaryTitle}</h2><p>{fileSummary}</p></div>
                 </div>

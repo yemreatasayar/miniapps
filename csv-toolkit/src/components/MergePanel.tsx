@@ -70,7 +70,7 @@ export default function MergePanel({ primaryData, onMerge, onToast }: MergePanel
         </div>
 
         <label className="field-block">
-          <span>Encoding</span>
+          <span>Kodlama</span>
           <select value={secondaryEncoding} onChange={(event) => setSecondaryEncoding(event.target.value as Encoding)}>
             {ENCODINGS.map((item) => (
               <option key={item.value} value={item.value}>

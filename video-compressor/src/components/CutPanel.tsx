@@ -307,6 +307,7 @@ export default function CutPanel({ video, settings, onSettingsChange, disabled }
   // ── Keyboard shortcuts ────────────────────────────────────────────────
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (disabled) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -374,7 +375,7 @@ export default function CutPanel({ video, settings, onSettingsChange, disabled }
         ? { ...seg, start: Math.max(prev ? prev.end + 0.05 : 0, Math.min(seg.end - minimumSegmentDuration, t)) }
         : { ...seg, end: Math.min(next ? next.start - 0.05 : duration, Math.max(seg.start + minimumSegmentDuration, t)) };
 
-      onChangeRef.current({ ...cur, segments: cur.segments.map(s => s.id === ds.segId ? newSeg : s) });
+      applySegments(cur.segments.map(s => s.id === ds.segId ? newSeg : s), { remember: false });
     }
 
     function onUp() {

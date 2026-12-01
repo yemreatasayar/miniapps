@@ -372,6 +372,47 @@ button {
   width: 100px;
 }
 
+.toolbar-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.toolbar-download-options {
+  position: relative;
+}
+
+.toolbar-download-options summary {
+  padding: 10px 12px;
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.toolbar-download-items {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  z-index: 3;
+  display: grid;
+  width: max-content;
+  max-width: min(250px, calc(100vw - 80px));
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+}
+
+.toolbar-download-items button {
+  text-align: start;
+}
+
 .toolbar button,
 .toolbar select,
 .toolbar input {
@@ -694,6 +735,16 @@ button {
 
   .toolbar-resize-group select {
     flex: 1 1 190px;
+  }
+
+  .toolbar-download {
+    grid-column: 1 / -1;
+    margin-inline-start: 0;
+  }
+
+  .toolbar-download-items {
+    position: static;
+    margin-top: 6px;
   }
 
   .tab-row {

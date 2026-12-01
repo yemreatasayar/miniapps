@@ -1,3 +1,4 @@
+import RetouchPanel from "./components/RetouchPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { zipSync } from "fflate";
 import DropZone from "./components/DropZone";
@@ -457,6 +458,21 @@ export default function App() {
                   batchProgress ? `${batchProgress.done}/${batchProgress.total} görsel tamamlandı` : undefined
                 }
                 currentFileLabel={batchProgress?.currentFileName ?? processingImage?.fileName ?? undefined}
+              />
+            ) : null}
+
+            {activeImage?.status.kind === "success" && !isBusy ? (
+              <RetouchPanel
+                key={activeImage.id}
+                originalUrl={activeImage.previewUrl}
+                resultUrl={activeImage.status.outputUrl}
+                onSave={(blob) => {
+                  const outputUrl = URL.createObjectURL(blob);
+                  updateImageStatus(activeImage.id, (current) => ({
+                    ...current,
+                    status: { kind: "success", outputUrl, outputSize: blob.size },
+                  }));
+                }}
               />
             ) : null}
 

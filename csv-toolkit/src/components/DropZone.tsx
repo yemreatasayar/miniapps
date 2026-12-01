@@ -78,7 +78,7 @@ export default function DropZone({ onFileSelected, encoding, onEncodingChange }:
 
       <div className="encoding-row">
         <label className="field-block">
-          <span>Encoding</span>
+          <span>Kodlama</span>
           <select value={encoding} onChange={(event) => onEncodingChange(event.target.value as Encoding)}>
             {ENCODINGS.map((item) => (
               <option key={item.value} value={item.value}>

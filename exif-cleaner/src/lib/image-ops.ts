@@ -61,7 +61,7 @@ function createCanvas(width: number, height: number): { canvas: CanvasLike; cont
 }
 
 function canvasToBlob(canvas: CanvasLike, mimeType: string, quality?: number): Promise<Blob> {
-  if (canvas instanceof OffscreenCanvas) {
+  if ("convertToBlob" in canvas) {
     return canvas.convertToBlob({ type: mimeType, quality });
   }
 
@@ -255,7 +255,7 @@ export async function loadSanitizableImage(file: File): Promise<SanitizableImage
   }
 }
 
-export async function sanitizeImage(image: SanitizableImage): Promise<Blob> {
+export async function sanitizeImage(image: SanitizableImage) {
   const { image: imageElement, objectUrl } = await loadImageElement(image.workingFile);
 
   try {
@@ -268,13 +268,15 @@ export async function sanitizeImage(image: SanitizableImage): Promise<Blob> {
     }
 
     context.drawImage(imageElement, 0, 0, imageElement.naturalWidth, imageElement.naturalHeight);
-    return await canvasToBlob(canvas, getMimeType(image.outputFormat), image.outputFormat === "jpg" ? 0.92 : undefined);
+    const blob = await canvasToBlob(canvas, getMimeType(image.outputFormat), image.outputFormat === "jpg" ? 0.92 : undefined);
+    const { hasGps } = await readMetadataSummary(blob);
+    return { blob, hasGps, fileName: buildOutputFileName(image) };
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
 }
 
-export function buildOutputFileName(image: SanitizableImage): string {
+function buildOutputFileName(image: SanitizableImage): string {
   const baseName = image.fileName.replace(/\.[^.]+$/, "");
   const extension = image.outputFormat === "jpg" ? "jpg" : image.outputFormat;
   return `${baseName}_clean.${extension}`;

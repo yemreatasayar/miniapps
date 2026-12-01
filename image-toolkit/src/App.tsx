@@ -630,8 +630,8 @@ export default function App() {
           {activeTab === "edit" ? (
             <section className="workspace-section">
               <Toolbar
-                hasImages={images.length > 0}
-                hasSelection={selectedImages.size > 0}
+                imageCount={images.length}
+                selectionCount={selectedImages.size}
                 hasRotations={hasTransforms}
                 busy={busy}
                 onLoadMore={() => loadMoreRef.current?.click()}

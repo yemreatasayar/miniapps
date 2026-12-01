@@ -1,4 +1,4 @@
-import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { createNewDraft, qrTypeMeta } from "./lib/defaults";
 import { buildQrPayload, getQrWarnings, qrColorOptions, typeLabel } from "./lib/qr";
@@ -417,6 +417,9 @@ function App() {
   const [history, setHistory] = useState<SavedQrDesign[]>(() => loadHistory({ customerId: customerScope.customerId }));
   const [svgMarkup, setSvgMarkup] = useState("");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("png");
+  const [isStyleOpen, setIsStyleOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const contentRef = useRef<HTMLElement>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const payload = useMemo(() => buildQrPayload(draft), [draft]);
@@ -546,6 +549,7 @@ function App() {
   function handleOpenHistory(saved: SavedQrDesign): void {
     const size = EXPORT_SIZE_OPTIONS.some((o) => o.value === saved.design.size) ? saved.design.size : 1080;
     setDraft({ ...saved, design: { ...saved.design, size } });
+    contentRef.current?.focus();
   }
 
   function handleDeleteHistory(id: string): void {
@@ -636,6 +640,7 @@ function App() {
               value={draft.fields.url.url}
               onChange={(event) => updateField("url", { url: event.target.value })}
               placeholder="https://..."
+              inputMode="url"
             />
           </label>
         );
@@ -889,11 +894,10 @@ function App() {
   return (
     <>
     <main className="qr-shell">
-      <section className="editor-column">
         <header className="hero-card">
           <div className="hero-main">
             <div className="hero-brand">
-        <img className="hero-logo" src={logoUrl} alt="QR Oluşturucu" />
+              <img className="hero-logo" src={logoUrl} alt="QR Oluşturucu" />
             </div>
             <div className="hero-side">
               {customerScope.customerId !== "global" && (
@@ -917,10 +921,10 @@ function App() {
           </div>
         </header>
 
-        <section className="editor-card">
+        <section ref={contentRef} tabIndex={-1} className="editor-card qr-content-card" aria-labelledby="qr-type-heading">
           <div className="section-header">
             <div>
-              <h2>QR Türü</h2>
+              <h2 id="qr-type-heading">QR Türü</h2>
               <p>{currentTypeMeta?.hint}</p>
             </div>
           </div>
@@ -931,6 +935,7 @@ function App() {
                 key={item.type}
                 type="button"
                 className={`type-chip ${draft.type === item.type ? "is-active" : ""}`}
+                aria-pressed={draft.type === item.type}
                 onClick={() => updateType(item.type)}
               >
                 <strong>{item.label}</strong>
@@ -940,219 +945,224 @@ function App() {
           </div>
 
           <div className="field-stack">
+            {renderTypeFields()}
             <label className="field">
               <span>Tasarım Adı</span>
               <input value={draft.name} onChange={(event) => updateName(event.target.value)} placeholder="QR adı" />
             </label>
-            {renderTypeFields()}
           </div>
         </section>
 
-        <section className="editor-card">
-          <div className="section-header">
-            <div>
-              <h2>Stil Ayarları</h2>
-              <p>Renk, boyut ve çıktı ayarları</p>
+        <aside className="preview-column">
+          <section className="preview-card">
+            <div className="section-header">
+              <div>
+                <h2>Önizleme</h2>
+                <p>{typeLabel(draft.type)} QR</p>
+              </div>
             </div>
-          </div>
 
-          <div className="field-grid compact-grid">
-            <label className="field">
-              <span>QR Rengi</span>
-              <input
-                type="color"
-                value={draft.design.foreground}
-                onChange={(event) => updateDesign("foreground", event.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>Arka Plan</span>
-              <input
-                type="color"
-                value={draft.design.background}
-                onChange={(event) => updateDesign("background", event.target.value)}
-                disabled={draft.design.transparentBackground}
-              />
-            </label>
-            <label className="field">
-              <span>Boyut</span>
-              <select
-                value={draft.design.size}
-                onChange={(event) => updateDesign("size", Number(event.target.value))}
-              >
-                {EXPORT_SIZE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Margin</span>
-              <input
-                type="number"
-                min={0}
-                max={8}
-                value={draft.design.margin}
-                onChange={(event) => updateDesign("margin", Number(event.target.value))}
-              />
-            </label>
-            <label className="field">
-              <span>Hata Düzeltme</span>
-              <select
-                value={draft.design.errorCorrectionLevel}
-                onChange={(event) =>
-                  updateDesign("errorCorrectionLevel", event.target.value as ErrorCorrectionLevel)
+            <div className="preview-stage">
+              <div
+                className={`qr-artboard ${draft.design.transparentBackground ? "is-transparent" : ""}`}
+                style={
+                  {
+                    "--qr-size": `${PREVIEW_SIZE}px`,
+                    "--qr-background": draft.design.transparentBackground ? "transparent" : draft.design.background,
+                    "--qr-logo-safe-size": `${(previewLogoSafeSize / (PREVIEW_SIZE + 48)) * 100}%`,
+                    "--qr-logo-size": `${(previewLogoSize / previewLogoSafeSize) * 100}%`,
+                  } as React.CSSProperties
                 }
               >
-                <option value="L">L</option>
-                <option value="M">M</option>
-                <option value="Q">Q</option>
-                <option value="H">H</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Logo Boyutu %</span>
-              <input
-                type="number"
-                min={12}
-                max={28}
-                value={draft.design.logoScale}
-                onChange={(event) => updateDesign("logoScale", Number(event.target.value))}
-              />
-            </label>
-          </div>
-
-          <div className="inline-actions">
-            <label className="toggle-field">
-              <input
-                type="checkbox"
-                checked={draft.design.transparentBackground}
-                onChange={(event) => updateDesign("transparentBackground", event.target.checked)}
-              />
-              <span>Şeffaf Arka Plan</span>
-            </label>
-
-            <label className="upload-chip">
-              <input type="file" accept="image/*" onChange={handleLogoUpload} />
-              <span>Logo Ekle</span>
-            </label>
-
-            {draft.design.logoDataUrl ? (
-              <button type="button" className="ghost-action" onClick={() => updateDesign("logoDataUrl", null)}>
-                Logoyu Kaldır
-              </button>
-            ) : null}
-          </div>
-
-          {warnings.length > 0 ? (
-            <div className="warning-list">
-              {warnings.map((warning) => (
-                <p key={warning}>{warning}</p>
-              ))}
+                {svgMarkup ? (
+                  <>
+                    <div className="qr-svg" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
+                    {draft.design.logoDataUrl ? (
+                      <div className="qr-logo-overlay" aria-hidden="true">
+                        <img src={draft.design.logoDataUrl} alt="" />
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <p>QR hazırlanıyor...</p>
+                )}
+              </div>
             </div>
-          ) : null}
-        </section>
 
-        <section className="editor-card">
-          <div className="section-header">
-            <div>
-              <h2>Geçmiş Tasarımlar</h2>
-            </div>
-            <button type="button" className="ghost-action danger-text" onClick={handleClearHistory}>
-              Geçmişi Temizle
-            </button>
-          </div>
-
-          {history.length === 0 ? (
-            <div className="history-empty">
-              <strong>Henüz kayıt yok.</strong>
-              <p>Kaydettiğin QR'lar burada görünür.</p>
-            </div>
-          ) : (
-            <div className="history-list">
-              {history.map((item) => (
-                <article key={item.id} className="history-item">
-                  <div>
-                    <strong>{item.name}</strong>
-                    <span>
-                      {typeLabel(item.type)} · {formatDate(item.updatedAt)}
-                    </span>
-                  </div>
-                  <div className="history-actions">
-                    <button type="button" className="ghost-action" onClick={() => handleOpenHistory(item)}>
-                      Aç
-                    </button>
-                    <button type="button" className="ghost-action danger-text" onClick={() => handleDeleteHistory(item.id)}>
-                      Sil
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      </section>
-
-      <aside className="preview-column">
-        <section className="preview-card">
-          <div className="section-header">
-            <div>
-              <h2>Önizleme</h2>
-              <p>{typeLabel(draft.type)} QR</p>
-            </div>
             <div className="export-controls">
-              <select value={exportFormat} onChange={(event) => setExportFormat(event.target.value as ExportFormat)}>
+              <select aria-label="Çıktı formatı" value={exportFormat} onChange={(event) => setExportFormat(event.target.value as ExportFormat)}>
                 <option value="png">PNG</option>
                 <option value="svg">SVG</option>
                 <option value="pdf">PDF</option>
               </select>
-              <button type="button" className="primary-action" onClick={handleExport}>
+              <button type="button" className="primary-action" onClick={handleExport} disabled={!payload.trim()}>
                 İndir
               </button>
             </div>
             {exportError && (
-              <p className="export-error">{exportError}</p>
+              <p className="export-error" role="alert">{exportError}</p>
             )}
-          </div>
 
-          <div className="preview-stage">
-            <div
-              className={`qr-artboard ${draft.design.transparentBackground ? "is-transparent" : ""}`}
-              style={
-                {
-                  "--qr-size": `${PREVIEW_SIZE}px`,
-                  "--qr-background": draft.design.transparentBackground ? "transparent" : draft.design.background,
-                  "--qr-logo-safe-size": `${previewLogoSafeSize}px`,
-                  "--qr-logo-size": `${previewLogoSize}px`,
-                } as React.CSSProperties
-              }
-            >
-              {svgMarkup ? (
-                <>
-                  <div className="qr-svg" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
-                  {draft.design.logoDataUrl ? (
-                    <div className="qr-logo-overlay" aria-hidden="true">
-                      <img src={draft.design.logoDataUrl} alt="" />
-                    </div>
-                  ) : null}
-                </>
-              ) : (
-                <p>QR hazırlanıyor...</p>
-              )}
-            </div>
-          </div>
+            {warnings.length > 0 ? (
+              <div className="warning-list">
+                {warnings.map((warning) => (
+                  <p key={warning}>{warning}</p>
+                ))}
+              </div>
+            ) : null}
 
-          <div className="preview-meta">
-            <div className="meta-item">
-              <span>Tür</span>
-              <strong>{typeLabel(draft.type)}</strong>
+            <div className="preview-meta">
+              <div className="meta-item">
+                <span>Tür</span>
+                <strong>{typeLabel(draft.type)}</strong>
+              </div>
+              <div className="meta-item">
+                <span>İçerik</span>
+                <strong className="mono">{payload || "-"}</strong>
+              </div>
             </div>
-            <div className="meta-item">
-              <span>İçerik</span>
-              <strong className="mono">{payload || "-"}</strong>
+          </section>
+        </aside>
+
+        <section className="editor-card qr-style-card">
+          <h2 className="disclosure-heading">
+            <span>Stil Ayarları</span>
+            <button type="button" aria-expanded={isStyleOpen} aria-controls="qr-style-details" onClick={() => setIsStyleOpen(!isStyleOpen)}>
+              Stil Ayarları
+            </button>
+          </h2>
+          <div id="qr-style-details" className={`disclosure-content ${isStyleOpen ? "is-open" : ""}`}>
+            <p className="style-description">Renk, boyut ve çıktı ayarları</p>
+            <div className="field-grid compact-grid">
+              <label className="field">
+                <span>QR Rengi</span>
+                <input
+                  type="color"
+                  value={draft.design.foreground}
+                  onChange={(event) => updateDesign("foreground", event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Arka Plan</span>
+                <input
+                  type="color"
+                  value={draft.design.background}
+                  onChange={(event) => updateDesign("background", event.target.value)}
+                  disabled={draft.design.transparentBackground}
+                />
+              </label>
+              <label className="field">
+                <span>Boyut</span>
+                <select
+                  value={draft.design.size}
+                  onChange={(event) => updateDesign("size", Number(event.target.value))}
+                >
+                  {EXPORT_SIZE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Margin</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={8}
+                  value={draft.design.margin}
+                  onChange={(event) => updateDesign("margin", Number(event.target.value))}
+                />
+              </label>
+              <label className="field">
+                <span>Hata Düzeltme</span>
+                <select
+                  value={draft.design.errorCorrectionLevel}
+                  onChange={(event) =>
+                    updateDesign("errorCorrectionLevel", event.target.value as ErrorCorrectionLevel)
+                  }
+                >
+                  <option value="L">L</option>
+                  <option value="M">M</option>
+                  <option value="Q">Q</option>
+                  <option value="H">H</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Logo Boyutu %</span>
+                <input
+                  type="number"
+                  min={12}
+                  max={28}
+                  value={draft.design.logoScale}
+                  onChange={(event) => updateDesign("logoScale", Number(event.target.value))}
+                />
+              </label>
+            </div>
+
+            <div className="inline-actions">
+              <label className="toggle-field">
+                <input
+                  type="checkbox"
+                  checked={draft.design.transparentBackground}
+                  onChange={(event) => updateDesign("transparentBackground", event.target.checked)}
+                />
+                <span>Şeffaf Arka Plan</span>
+              </label>
+
+              <label className="upload-chip">
+                <input type="file" accept="image/*" onChange={handleLogoUpload} />
+                <span>Logo Ekle</span>
+              </label>
+
+              {draft.design.logoDataUrl ? (
+                <button type="button" className="ghost-action" onClick={() => updateDesign("logoDataUrl", null)}>
+                  Logoyu Kaldır
+                </button>
+              ) : null}
             </div>
           </div>
         </section>
-      </aside>
+
+        <section className="editor-card qr-history-card">
+          <h2 className="disclosure-heading">
+            <span>Geçmiş Tasarımlar</span>
+            <button type="button" aria-expanded={isHistoryOpen} aria-controls="qr-history-details" onClick={() => setIsHistoryOpen(!isHistoryOpen)}>
+              Geçmiş Tasarımlar
+            </button>
+          </h2>
+          <div id="qr-history-details" className={`disclosure-content ${isHistoryOpen ? "is-open" : ""}`}>
+            <button type="button" className="ghost-action danger-text" onClick={handleClearHistory}>
+              Geçmişi Temizle
+            </button>
+
+            {history.length === 0 ? (
+              <div className="history-empty">
+                <strong>Henüz kayıt yok.</strong>
+                <p>Kaydettiğin QR'lar burada görünür.</p>
+              </div>
+            ) : (
+              <div className="history-list">
+                {history.map((item) => (
+                  <article key={item.id} className="history-item">
+                    <div>
+                      <strong>{item.name}</strong>
+                      <span>
+                        {typeLabel(item.type)} · {formatDate(item.updatedAt)}
+                      </span>
+                    </div>
+                    <div className="history-actions">
+                      <button type="button" className="ghost-action" onClick={() => handleOpenHistory(item)}>
+                        Aç
+                      </button>
+                      <button type="button" className="ghost-action danger-text" onClick={() => handleDeleteHistory(item.id)}>
+                        Sil
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
     </main>
     {isDistribution && (
       <footer className="miniapps-footer">

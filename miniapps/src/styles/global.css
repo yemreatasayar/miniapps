@@ -49,7 +49,7 @@ button {
 
 .sidebar {
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto auto 1fr;
   gap: 14px;
   padding: 22px 20px 22px;
   background: #060606;
@@ -59,7 +59,7 @@ button {
   height: 100vh;
   min-height: 100vh;
   max-height: 100vh;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .distribution-header {
@@ -197,18 +197,54 @@ button {
   filter: saturate(0.98) brightness(1.02);
 }
 
-.customer-create-card {
+.customer-controls {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
   margin-top: 14px;
-  padding: 0 0 14px;
-  border: 0;
-  border-bottom: 1px solid #4d4d4d;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
+.customer-picker,
 .sidebar-field {
-  display: block;
+  display: grid;
+  gap: 6px;
+  color: #e0e0e0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.customer-picker select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #444444;
+  border-radius: 15px;
+  background: #f5f5f5;
+  color: #111111;
+  font: inherit;
+  font-size: 15px;
+}
+
+.customer-create-toggle {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #4d4d4d;
+  border-radius: 15px;
+  background: transparent;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.customer-create-toggle:hover {
+  background: #232323;
+}
+
+.customer-create-card {
+  padding: 12px;
+  border: 1px solid #4d4d4d;
+  border-radius: 15px;
 }
 
 .sidebar-field + .sidebar-field {
@@ -238,6 +274,11 @@ button {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
+.sidebar :is(button, input, select):focus-visible {
+  outline: 2px solid #f5f5f5;
+  outline-offset: 2px;
+}
+
 .create-button,
 .danger-entry {
   min-height: 40px;
@@ -260,55 +301,8 @@ button {
 }
 
 .create-button:hover,
-.danger-entry:hover,
-.customer-list-item:hover {
+.danger-entry:hover {
   transform: translateY(-1px);
-}
-
-.customer-list {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 4px;
-  overscroll-behavior: contain;
-}
-
-.customer-list-item {
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid #1f1f1f;
-  border-radius: 16px;
-  background: #111111;
-  color: #f2f2f2;
-  text-align: left;
-  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
-}
-
-.customer-list-item strong {
-  display: block;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.customer-list-item span {
-  display: block;
-  margin-top: 4px;
-  color: #8e8e8e;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.customer-list-item.is-active {
-  background: #f5f5f5;
-  border-color: #f5f5f5;
-  color: #111111;
-}
-
-.customer-list-item.is-active span {
-  color: #4e4e4e;
 }
 
 .danger-entry {
@@ -319,6 +313,7 @@ button {
 
 .sidebar-version {
   display: grid;
+  align-self: end;
   justify-items: center;
   gap: 2px;
   padding: 4px 0 0;
@@ -785,6 +780,10 @@ button {
   transition: opacity 120ms ease, transform 120ms ease;
 }
 
+.app-card-task {
+  display: none;
+}
+
 .miniapps-shell.is-distribution .app-card-link:hover::after,
 .miniapps-shell.is-distribution .app-card-link:focus-visible::after {
   opacity: 1;
@@ -801,9 +800,25 @@ button {
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 760px) {
+  .miniapps-shell.is-distribution .app-card-link {
+    flex-direction: column;
+    gap: 6px;
+    text-decoration: none;
+  }
+
   .miniapps-shell.is-distribution .app-card-link::after {
     display: none;
     content: none;
+  }
+
+  .app-card-task {
+    display: block;
+    min-height: 2.5em;
+    color: #343434;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
   }
 }
 
@@ -921,7 +936,7 @@ button {
   }
 
   .sidebar {
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto;
     padding: 20px;
     position: static;
     top: auto;
@@ -936,10 +951,8 @@ button {
     padding-top: 20px;
   }
 
-  .distribution-workspace {
-    padding-top: 20px;
-    padding-right: 18px;
-    padding-left: 18px;
+  .miniapps-shell.is-distribution .distribution-workspace {
+    padding: 20px 18px;
   }
 
   .miniapps-shell.is-distribution .distribution-workspace .app-grid {
@@ -1087,7 +1100,7 @@ button {
 
   .miniapps-shell.is-distribution .distribution-workspace .app-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 30px 18px;
+    gap: 20px 18px;
   }
 
   .miniapps-shell:not(.is-distribution) .app-card {

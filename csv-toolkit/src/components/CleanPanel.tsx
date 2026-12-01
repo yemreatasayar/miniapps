@@ -5,6 +5,10 @@ type CleanPanelProps = {
   replaceRules: ReplaceRule[];
   dedupeKeys: DedupeKey[];
   lastResult: number | null;
+  changedCells: number;
+  removedCount: number;
+  canUndo: boolean;
+  onUndo: () => void;
   onReplaceRulesChange: (rules: ReplaceRule[]) => void;
   onDedupeKeysChange: (keys: DedupeKey[]) => void;
   onApplyReplace: () => void;
@@ -27,6 +31,10 @@ export default function CleanPanel({
   replaceRules,
   dedupeKeys,
   lastResult,
+  changedCells,
+  removedCount,
+  canUndo,
+  onUndo,
   onReplaceRulesChange,
   onDedupeKeysChange,
   onApplyReplace,
@@ -34,11 +42,12 @@ export default function CleanPanel({
 }: CleanPanelProps) {
   return (
     <section className="panel-card dual-panel">
+      <button type="button" onClick={onUndo} disabled={!canUndo}>Son temizliği geri al</button>
       <div className="sub-panel">
         <div className="panel-heading">
           <div>
             <h2>Bul &amp; Değiştir</h2>
-            <p>Ana veriyi günceller. Geri alma yok.</p>
+            <p>Ana veriyi günceller.</p>
           </div>
         </div>
 
@@ -133,9 +142,10 @@ export default function CleanPanel({
           <button type="button" onClick={() => onReplaceRulesChange([...replaceRules, createReplaceRule()])}>
             Kural Ekle
           </button>
-          <button type="button" className="primary-button" onClick={onApplyReplace}>
+          <button type="button" className="primary-button" onClick={onApplyReplace} disabled={changedCells === 0}>
             Uygula
           </button>
+          <span>{changedCells} hücre değişecek.</span>
         </div>
       </div>
 
@@ -143,7 +153,7 @@ export default function CleanPanel({
         <div className="panel-heading">
           <div>
             <h2>Tekilleştir</h2>
-            <p>İlk satır korunur. Geri alma yok.</p>
+            <p>İlk satır korunur.</p>
           </div>
         </div>
 
@@ -167,9 +177,10 @@ export default function CleanPanel({
         </div>
 
         <div className="panel-footer">
-          <button type="button" className="primary-button" onClick={onApplyDedupe}>
+          <button type="button" className="primary-button" onClick={onApplyDedupe} disabled={removedCount === 0}>
             Tekilleştir
           </button>
+          <span>{removedCount} satır silinecek.</span>
           <span>{lastResult === null ? "Henüz çalıştırılmadı." : `${lastResult} tekrarlı satır silindi.`}</span>
         </div>
       </div>

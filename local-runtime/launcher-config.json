@@ -29,11 +29,7 @@
     {
       "name": "video-to-audio",
       "port": 4316,
-      "dir": "../video-to-audio/dist",
-      "headers": {
-        "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Embedder-Policy": "require-corp"
-      }
+      "dir": "../video-to-audio/dist"
     },
     {
       "name": "csv-toolkit",
@@ -57,11 +53,7 @@
     {
       "name": "audio-editor",
       "port": 4320,
-      "dir": "../audio-editor/dist",
-      "headers": {
-        "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Embedder-Policy": "require-corp"
-      }
+      "dir": "../audio-editor/dist"
     },
     {
       "name": "exif-cleaner",

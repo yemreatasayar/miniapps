@@ -1,5 +1,5 @@
 import { zipSync } from "fflate";
-import { degrees, PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { degrees, PDFDocument, rgb } from "pdf-lib";
 import * as pdfjsLib from "pdfjs-dist";
 import * as XLSX from "xlsx";
 import type {
@@ -24,6 +24,20 @@ const OCR_MAX_DIMENSION = 2600;
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const OCR_LANGUAGES = "tur+eng";
+let watermarkFontBytes: Promise<ArrayBuffer> | undefined;
+
+function loadWatermarkFont() {
+  watermarkFontBytes ??= fetch(`${import.meta.env.BASE_URL}assets/Montserrat-SemiBold.ttf`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`Font HTTP ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .catch((error: unknown) => {
+      watermarkFontBytes = undefined;
+      throw error;
+    });
+  return watermarkFontBytes;
+}
 
 function runtimeErrors() {
   return pdfCopy[getPdfLocale()].runtimeErrors;
@@ -51,11 +65,9 @@ async function openPdfForPreview(fileBytes: Uint8Array) {
 }
 
 async function renderPageThumbnail(
-  doc: pdfjsLib.PDFDocumentProxy,
-  pageIndex: number,
-  rotation: number
+  page: pdfjsLib.PDFPageProxy,
+  rotation = page.rotate
 ): Promise<string> {
-  const page = await doc.getPage(pageIndex + 1);
   const baseViewport = page.getViewport({ scale: 1, rotation });
   const scale = THUMBNAIL_WIDTH / Math.max(baseViewport.width, 1);
   const viewport = page.getViewport({ scale, rotation });
@@ -122,7 +134,8 @@ export async function renderThumbnail(
 ): Promise<string> {
   const doc = await openPdfForPreview(fileBytes);
   try {
-    return await renderPageThumbnail(doc, pageIndex, rotation);
+    const page = await doc.getPage(pageIndex + 1);
+    return await renderPageThumbnail(page, rotation);
   } finally {
     await doc.loadingTask.destroy();
   }
@@ -151,8 +164,9 @@ export async function loadPdfFromBytes(fileName: string, fileBytes: Uint8Array):
     const pages: PdfPage[] = [];
 
     for (let pageIndex = 0; pageIndex < doc.numPages; pageIndex += 1) {
-      const thumbnail = await renderPageThumbnail(doc, pageIndex, 0);
-      pages.push({ pageIndex, rotation: 0, thumbnail });
+      const page = await doc.getPage(pageIndex + 1);
+      const thumbnail = await renderPageThumbnail(page);
+      pages.push({ pageIndex, rotation: page.rotate, thumbnail });
     }
 
     return { fileName, fileBytes, pages };
@@ -719,7 +733,7 @@ export async function extractStructuredTextWithOcr(
       const pageIndex = indices[index]!;
       onProgress?.(progressCopy?.page(index + 1, indices.length) ?? `OCR çalışıyor: sayfa ${index + 1} / ${indices.length}`);
       const page = await doc.getPage(pageIndex + 1);
-      const rotation = rotations?.[pageIndex] ?? 0;
+      const rotation = rotations?.[pageIndex] ?? page.rotate;
       const blob = await renderPageToBlob(page, rotation, "png", OCR_MAX_DIMENSION);
       const result = await worker.recognize(blob);
 
@@ -830,19 +844,24 @@ export async function applyWatermark(
   const pages = doc.getPages();
 
   if (settings.type === "text") {
-    const font = await doc.embedFont(StandardFonts.HelveticaBold);
+    const [{ default: fontkit }, fontBytes] = await Promise.all([import("@pdf-lib/fontkit"), loadWatermarkFont()]);
+    doc.registerFontkit(fontkit);
+    const font = await doc.embedFont(fontBytes, { subset: true });
     const color = WATERMARK_COLORS[settings.color];
 
     for (const index of targetPageIndices) {
       const page = pages[index];
       if (!page) continue;
-      const { width, height } = page.getSize();
+      const { x, y, width, height } = page.getCropBox();
       const textWidth = font.widthOfTextAtSize(settings.text, settings.fontSize);
-      const x = width / 2 - (textWidth / 2) * SQRT2_2 + (settings.fontSize / 2) * SQRT2_2;
-      const y = height / 2 - (textWidth / 2) * SQRT2_2 - (settings.fontSize / 2) * SQRT2_2;
+      const textHeight = font.heightAtSize(settings.fontSize);
+      const scale = Math.min(1, (Math.min(width, height) * 0.9) / ((textWidth + textHeight) * SQRT2_2));
+      const fontSize = settings.fontSize * scale;
+      const baselineOffset = font.heightAtSize(fontSize, { descender: false }) - (textHeight * scale) / 2;
       page.drawText(settings.text, {
-        x, y,
-        size: settings.fontSize,
+        x: x + width / 2 - (textWidth * scale / 2 - baselineOffset) * SQRT2_2,
+        y: y + height / 2 - (textWidth * scale / 2 + baselineOffset) * SQRT2_2,
+        size: fontSize,
         font, color,
         opacity: settings.opacity,
         rotate: degrees(45),
@@ -861,14 +880,12 @@ export async function applyWatermark(
     for (const index of targetPageIndices) {
       const page = pages[index];
       if (!page) continue;
-      const { width, height } = page.getSize();
-      const drawWidth = width * settings.imageScale;
+      const { x, y, width, height } = page.getCropBox();
+      const drawWidth = Math.min(width * settings.imageScale, (Math.min(width, height) * 0.9) / ((1 + aspectRatio) * SQRT2_2));
       const drawHeight = drawWidth * aspectRatio;
-      // Döndürülmüş görselin merkezini sayfa merkezine hizala
-      const x = width / 2 - (drawWidth / 2) * SQRT2_2 + (drawHeight / 2) * SQRT2_2;
-      const y = height / 2 - (drawWidth / 2) * SQRT2_2 - (drawHeight / 2) * SQRT2_2;
       page.drawImage(embeddedImage, {
-        x, y,
+        x: x + width / 2 - ((drawWidth - drawHeight) / 2) * SQRT2_2,
+        y: y + height / 2 - ((drawWidth + drawHeight) / 2) * SQRT2_2,
         width: drawWidth,
         height: drawHeight,
         opacity: settings.opacity,
@@ -884,16 +901,17 @@ export async function renderWatermarkPreviewPages(
   fileBytes: Uint8Array,
   settings: WatermarkSettings,
   targetPageIndices: number[],
-  previewPageIndices: number[]
-): Promise<string[]> {
+  previewPages: PdfPage[]
+): Promise<Record<number, string>> {
   const watermarkedBytes = await applyWatermark(fileBytes, settings, targetPageIndices);
   const doc = await openPdfForPreview(watermarkedBytes);
 
   try {
-    const thumbnails: string[] = [];
+    const thumbnails: Record<number, string> = {};
 
-    for (const pageIndex of previewPageIndices) {
-      thumbnails.push(await renderPageThumbnail(doc, pageIndex, 0));
+    for (const { pageIndex, rotation } of previewPages) {
+      const page = await doc.getPage(pageIndex + 1);
+      thumbnails[pageIndex] = await renderPageThumbnail(page, rotation);
     }
 
     return thumbnails;

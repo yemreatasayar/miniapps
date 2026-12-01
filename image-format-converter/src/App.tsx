@@ -167,40 +167,40 @@ export default function App() {
                   <strong>{heicCount}</strong>
                   <span>HEIC / HEIF</span>
                 </span>
-                <span className="summary-pill">
-                  <strong>{outputFormat.toUpperCase()}</strong>
-                  <span>çıktı formatı</span>
-                </span>
               </div>
             </div>
 
             <div className="workspace-toolbar-panel">
-              <div className="workspace-toolbar-top">
+              <div className="workspace-toolbar-actions">
                 <button type="button" className="ghost-button" disabled={loading || exporting} onClick={() => loadMoreRef.current?.click()}>
                   + Görsel Ekle
                 </button>
 
-                <label className="select-field">
-                  <span>Çıktı formatı</span>
-                  <select value={outputFormat} onChange={(event) => setOutputFormat(event.target.value as OutputFormat)}>
-                    <option value="jpg">JPG</option>
-                    <option value="png">PNG</option>
-                    <option value="webp">WebP</option>
-                  </select>
-                </label>
-
-              </div>
-
-              <div className="workspace-toolbar-bottom">
+                <select
+                  aria-label="Çıktı formatı"
+                  value={outputFormat}
+                  disabled={loading || exporting}
+                  onChange={(event) => setOutputFormat(event.target.value as OutputFormat)}
+                >
+                  <option value="jpg">JPG</option>
+                  <option value="png">PNG</option>
+                  <option value="webp">WebP</option>
+                </select>
                 <button type="button" className="primary-button" disabled={loading || exporting} onClick={() => void handleDownload()}>
                   {exporting ? "Dönüştürülüyor..." : "İndir"}
                 </button>
               </div>
+              {outputFormat === "jpg" && <p>JPG çıktısında saydam alanlar beyaz olur.</p>}
             </div>
           </div>
 
           <div className="workspace-main">
-            <ImageGrid images={images} onCropRequest={handleCropRequest} />
+            <ImageGrid
+              images={images}
+              onCropRequest={handleCropRequest}
+              onRemove={(id) => setImages((current) => current.filter((image) => image.id !== id))}
+              disabled={loading || exporting}
+            />
           </div>
         </WorkspaceFileDrop>
       )}

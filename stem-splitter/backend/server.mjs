@@ -646,10 +646,17 @@ app.get("/api/jobs/:jobId", (request, response) => {
             instrumental: `/api/download/${job.id}/instrumental`,
           }
         : null,
+    previews:
+      job.status === "done"
+        ? {
+            vocals: `/api/preview/${job.id}/vocals`,
+            instrumental: `/api/preview/${job.id}/instrumental`,
+          }
+        : null,
   });
 });
 
-app.get("/api/download/:jobId/:stem", async (request, response) => {
+app.get("/api/:delivery(download|preview)/:jobId/:stem", (request, response, next) => {
   const job = jobs.get(request.params.jobId);
   if (!job || job.status !== "done" || !job.result) {
     response.status(404).json({ error: "Çıktı bulunamadı." });
@@ -663,8 +670,16 @@ app.get("/api/download/:jobId/:stem", async (request, response) => {
   }
 
   const fileInfo = job.result[stem];
-  response.download(fileInfo.path, fileInfo.fileName, async (error) => {
-    if (error) return;
+  if (request.params.delivery === "preview") {
+    response.sendFile(fileInfo.path);
+    return;
+  }
+
+  response.download(fileInfo.path, fileInfo.fileName, (error) => {
+    if (error) {
+      next(error);
+      return;
+    }
     job.downloaded[stem] = true;
     if (job.downloaded.vocals && job.downloaded.instrumental) {
       scheduleCleanup(job.id, 5_000);

@@ -63,6 +63,10 @@ import type {
 const ACTIVE_TAB_KEY = "pdf-toolkit.activeTab";
 const PRESET_KEY = "pdf-toolkit.compressPreset";
 const IMAGE_EXPORT_FORMAT_KEY = "pdf-toolkit.imageExportFormat";
+
+type PdfHistoryEntry = Pick<LoadedPdf, "fileName" | "fileBytes"> & {
+  rotations: Record<number, number>;
+};
 const WATERMARK_KEY = "pdf-toolkit.watermark";
 const TEXT_EXTRACT_MODE_KEY = "pdf-toolkit.textExtractMode";
 
@@ -148,10 +152,20 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [isReplacingPdf, setIsReplacingPdf] = useState(false);
-  const [undoStack, setUndoStack] = useState<Array<{ fileName: string; fileBytes: Uint8Array }>>([]);
-  const [redoStack, setRedoStack] = useState<Array<{ fileName: string; fileBytes: Uint8Array }>>([]);
+  const [undoStack, setUndoStack] = useState<PdfHistoryEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<PdfHistoryEntry[]>([]);
   const loadInputRef = useRef<HTMLInputElement | null>(null);
   const mergeInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Page rotations describe the visible angle, including rotation already stored in the PDF.
+  const pendingRotations = pages
+    .filter((page) => page.rotation !== loadedPdf?.pages[page.pageIndex]?.rotation)
+    .map((page) => [page.pageIndex, page.rotation] as const);
+  const historyEntry: PdfHistoryEntry | null = loadedPdf && {
+    fileName: loadedPdf.fileName,
+    fileBytes: loadedPdf.fileBytes,
+    rotations: Object.fromEntries(pendingRotations),
+  };
 
   useEffect(() => {
     checkCompressAvailable().then((available) => {
@@ -325,10 +339,21 @@ export default function App() {
     });
   }
 
-  async function replaceLoadedPdf(fileName: string, fileBytes: Uint8Array, message?: string) {
+  async function replaceLoadedPdf(
+    fileName: string,
+    fileBytes: Uint8Array,
+    message: string,
+    rotations: Record<number, number> = {}
+  ) {
     const nextLoadedPdf = await loadPdfFromBytes(fileName, fileBytes);
+    const nextPages = await Promise.all(nextLoadedPdf.pages.map(async (page) => {
+      const rotation = rotations[page.pageIndex];
+      if (rotation === undefined || rotation === page.rotation) return page;
+      const thumbnail = await renderThumbnail(fileBytes, page.pageIndex, rotation);
+      return { ...page, rotation, thumbnail };
+    }));
     setLoadedPdf(nextLoadedPdf);
-    setPages(nextLoadedPdf.pages);
+    setPages(nextPages);
     setSelectedPages(new Set());
     if (message) setToast(message);
   }
@@ -351,34 +376,45 @@ export default function App() {
     setToast(message);
   }
 
-  async function replaceLoadedPdfWithHistory(fileName: string, fileBytes: Uint8Array, message?: string) {
-    if (loadedPdf) {
-      setUndoStack((prev) => [...prev.slice(-9), { fileName: loadedPdf.fileName, fileBytes: loadedPdf.fileBytes }]);
+  async function replaceLoadedPdfWithHistory(
+    fileName: string,
+    fileBytes: Uint8Array,
+    message: string,
+    pageOrder?: number[]
+  ) {
+    const nextRotations: Record<number, number> = {};
+    for (const [pageIndex, rotation] of pendingRotations) {
+      const nextIndex = pageOrder?.indexOf(pageIndex) ?? -1;
+      if (nextIndex >= 0) nextRotations[nextIndex] = rotation;
+    }
+
+    await replaceLoadedPdf(fileName, fileBytes, message, nextRotations);
+    if (historyEntry) {
+      setUndoStack((prev) => [...prev.slice(-9), historyEntry]);
       setRedoStack([]);
     }
-    await replaceLoadedPdf(fileName, fileBytes, message);
   }
 
   async function handleUndo() {
     if (undoStack.length === 0 || busy) return;
     const prev = undoStack[undoStack.length - 1];
     if (!prev) return;
-    if (loadedPdf) {
-      setRedoStack((r) => [...r.slice(-9), { fileName: loadedPdf.fileName, fileBytes: loadedPdf.fileBytes }]);
+    if (historyEntry) {
+      setRedoStack((r) => [...r.slice(-9), historyEntry]);
     }
     setUndoStack((s) => s.slice(0, -1));
-    await replaceLoadedPdf(prev.fileName, prev.fileBytes, copy.status.undoDone);
+    await replaceLoadedPdf(prev.fileName, prev.fileBytes, copy.status.undoDone, prev.rotations);
   }
 
   async function handleRedo() {
     if (redoStack.length === 0 || busy) return;
     const next = redoStack[redoStack.length - 1];
     if (!next) return;
-    if (loadedPdf) {
-      setUndoStack((s) => [...s.slice(-9), { fileName: loadedPdf.fileName, fileBytes: loadedPdf.fileBytes }]);
+    if (historyEntry) {
+      setUndoStack((s) => [...s.slice(-9), historyEntry]);
     }
     setRedoStack((r) => r.slice(0, -1));
-    await replaceLoadedPdf(next.fileName, next.fileBytes, copy.status.redoDone);
+    await replaceLoadedPdf(next.fileName, next.fileBytes, copy.status.redoDone, next.rotations);
   }
 
   async function handleRotate(index: number, direction: "cw" | "ccw") {
@@ -389,15 +425,16 @@ export default function App() {
       direction === "cw"
         ? (currentPage.rotation + 90) % 360
         : (currentPage.rotation - 90 + 360) % 360;
+    const rotatedPage = { ...currentPage, rotation: newRotation };
 
     setPages((current) =>
-      current.map((p) => (p.pageIndex === index ? { ...p, rotation: newRotation } : p))
+      current.map((p) => (p.pageIndex === index ? rotatedPage : p))
     );
 
     try {
       const newThumbnail = await renderThumbnail(loadedPdf.fileBytes, index, newRotation);
       setPages((current) =>
-        current.map((p) => (p.pageIndex === index ? { ...p, thumbnail: newThumbnail } : p))
+        current.map((p) => (p === rotatedPage ? { ...p, thumbnail: newThumbnail } : p))
       );
     } catch {
       // thumbnail yeniden render edilemedi; rotation state'te doğru tutuluyor
@@ -410,7 +447,7 @@ export default function App() {
     try {
       setBusy(true);
       const reorderedBytes = await reorderPages(loadedPdf.fileBytes, newOrder);
-      await replaceLoadedPdfWithHistory(loadedPdf.fileName, reorderedBytes, copy.status.reorderDone);
+      await replaceLoadedPdfWithHistory(loadedPdf.fileName, reorderedBytes, copy.status.reorderDone, newOrder);
       trackProcessSuccess({ process_type: "reorder_pages", file_count: 1 });
     } catch (error) {
       trackAppEvent("process_error", {
@@ -450,15 +487,22 @@ export default function App() {
     trackAppEvent("export_download", { export_format: "zip", file_count: entries.length });
   }
 
+  async function getPdfBytesWithPendingRotations(fileBytes: Uint8Array) {
+    return pendingRotations.length > 0
+      ? rotatePages(fileBytes, Object.fromEntries(pendingRotations))
+      : fileBytes;
+  }
+
   async function handleSplit() {
     if (!loadedPdf) return;
 
     try {
       setBusy(true);
+      const fileBytes = await getPdfBytesWithPendingRotations(loadedPdf.fileBytes);
       const selected = [...selectedPages].sort((left, right) => left - right);
       const splitTargets = selected.length > 0 ? selected : pages.map((page) => page.pageIndex);
       const parts = await splitPdf(
-        loadedPdf.fileBytes,
+        fileBytes,
         splitTargets.map((pageIndex) => ({ from: pageIndex, to: pageIndex }))
       );
 
@@ -473,7 +517,7 @@ export default function App() {
       if (selected.length > 0) {
         const remaining = pages.map((page) => page.pageIndex).filter((pageIndex) => !selectedPages.has(pageIndex));
         if (remaining.length > 0) {
-          const remainderBytes = await extractPages(loadedPdf.fileBytes, remaining);
+          const remainderBytes = await extractPages(fileBytes, remaining);
           downloads.push({
             bytes: remainderBytes,
             fileName: normalizeFileName(loadedPdf.fileName, copy.fileNames.remainder),
@@ -497,20 +541,21 @@ export default function App() {
   }
 
   async function handleMergeFiles(files: FileList | null, options?: { downloadResult?: boolean }) {
-    if (!loadedPdf || !files || files.length === 0) return;
+    if (busy || !loadedPdf || !files || files.length === 0) return;
 
     try {
       setBusy(true);
       const fileBytesList = await Promise.all(
         Array.from(files).map(async (file) => new Uint8Array(await file.arrayBuffer()))
       );
-      const mergedBytes = await mergePdfs([loadedPdf.fileBytes, ...fileBytesList]);
+      const fileBytes = await getPdfBytesWithPendingRotations(loadedPdf.fileBytes);
+      const mergedBytes = await mergePdfs([fileBytes, ...fileBytesList]);
       if (options?.downloadResult !== false) {
         downloadBytes(mergedBytes, normalizeFileName(loadedPdf.fileName, "-merged"));
         trackAppEvent("export_download", { export_format: "pdf", file_count: 1 });
       }
       await replaceLoadedPdfWithHistory(loadedPdf.fileName, mergedBytes, copy.status.mergeDone);
-      trackProcessSuccess({ process_type: "merge_pdf", file_count: files.length + 1 });
+      trackProcessSuccess({ process_type: "merge_pdf", file_count: fileBytesList.length + 1 });
     } catch (error) {
       trackAppEvent("process_error", {
         process_type: "merge_pdf",
@@ -547,11 +592,11 @@ export default function App() {
   }
 
   async function handleDeleteSelected() {
-    if (!loadedPdf || selectedPages.size === 0) return;
+    if (!loadedPdf || !historyEntry || selectedPages.size === 0) return;
 
     const remaining = pages.map((page) => page.pageIndex).filter((pageIndex) => !selectedPages.has(pageIndex));
     if (remaining.length === 0) {
-      setUndoStack((prev) => [...prev.slice(-9), { fileName: loadedPdf.fileName, fileBytes: loadedPdf.fileBytes }]);
+      setUndoStack((prev) => [...prev.slice(-9), historyEntry]);
       setRedoStack([]);
       setLoadedPdf(null);
       setPages([]);
@@ -565,7 +610,7 @@ export default function App() {
     try {
       setBusy(true);
       const nextBytes = await extractPages(loadedPdf.fileBytes, remaining);
-      await replaceLoadedPdfWithHistory(loadedPdf.fileName, nextBytes, copy.status.selectedPagesRemoved);
+      await replaceLoadedPdfWithHistory(loadedPdf.fileName, nextBytes, copy.status.selectedPagesRemoved, remaining);
       trackProcessSuccess({ process_type: "delete_pages", file_count: 1 });
     } catch (error) {
       trackAppEvent("process_error", {
@@ -579,25 +624,23 @@ export default function App() {
     }
   }
 
-  async function handleExportImages() {
-    if (!loadedPdf) return;
-
-    if (imageExportFormat === "pdf") {
-      downloadBytes(loadedPdf.fileBytes, loadedPdf.fileName);
-      trackProcessSuccess({ process_type: "export_pages", export_format: "pdf", file_count: 1 });
-      trackAppEvent("export_download", { export_format: "pdf", file_count: 1 });
-      setToast(copy.status.pdfDownloaded);
-      return;
-    }
-
-    if (pages.length === 0) return;
-
-    const targets = pages.filter((page) =>
-      selectedPages.size > 0 ? selectedPages.has(page.pageIndex) : true
-    );
+  async function handleExportImages(format = imageExportFormat) {
+    if (!loadedPdf || pages.length === 0) return;
 
     try {
       setBusy(true);
+      if (format === "pdf") {
+        const fileBytes = await getPdfBytesWithPendingRotations(loadedPdf.fileBytes);
+        downloadBytes(fileBytes, loadedPdf.fileName);
+        trackProcessSuccess({ process_type: "export_pages", export_format: "pdf", file_count: 1 });
+        trackAppEvent("export_download", { export_format: "pdf", file_count: 1 });
+        setToast(copy.status.pdfDownloaded);
+        return;
+      }
+
+      const targets = pages.filter((page) =>
+        selectedPages.size > 0 ? selectedPages.has(page.pageIndex) : true
+      );
       const baseName = loadedPdf.fileName.replace(/\.pdf$/i, "");
       const downloads = await Promise.all(
         targets.map(async (page, index) => {
@@ -605,12 +648,12 @@ export default function App() {
             loadedPdf.fileBytes,
             page.pageIndex,
             page.rotation,
-            imageExportFormat as "png" | "jpg"
+            format
           );
 
           return {
             blob,
-            fileName: `${baseName}${copy.fileNames.pageImage(String(index + 1).padStart(2, "0"))}.${imageExportFormat}`,
+            fileName: `${baseName}${copy.fileNames.pageImage(String(index + 1).padStart(2, "0"))}.${format}`,
           };
         })
       );
@@ -618,17 +661,18 @@ export default function App() {
       await queueBlobDownloads(downloads);
       trackProcessSuccess({
         process_type: "export_pages",
-        export_format: imageExportFormat,
+        export_format: format,
         file_count: downloads.length,
       });
-      setToast(copy.status.imageExportReady(targets.length, imageExportFormat));
+      setToast(copy.status.imageExportReady(targets.length, format));
     } catch (error) {
       trackAppEvent("process_error", {
         process_type: "export_pages",
-        error_code: "image_export_failed",
+        error_code: format === "pdf" ? "rotate_failed" : "image_export_failed",
         error_stage: "export",
       });
-      setToast(error instanceof Error ? error.message : copy.status.imageExportFailed);
+      const fallbackMessage = format === "pdf" ? copy.status.rotationFailed : copy.status.imageExportFailed;
+      setToast(error instanceof Error ? error.message : fallbackMessage);
     } finally {
       setBusy(false);
     }
@@ -637,18 +681,14 @@ export default function App() {
   async function handleApplyRotations() {
     if (!loadedPdf) return;
 
-    const rotations = Object.fromEntries(
-      pages.filter((page) => page.rotation !== 0).map((page) => [page.pageIndex, page.rotation])
-    ) as Record<number, number>;
-
-    if (Object.keys(rotations).length === 0) {
+    if (pendingRotations.length === 0) {
       setToast(copy.status.noRotation);
       return;
     }
 
     try {
       setBusy(true);
-      const rotatedBytes = await rotatePages(loadedPdf.fileBytes, rotations);
+      const rotatedBytes = await rotatePages(loadedPdf.fileBytes, Object.fromEntries(pendingRotations));
       downloadBytes(rotatedBytes, normalizeFileName(loadedPdf.fileName, "-rotated"));
       await replaceLoadedPdfWithHistory(loadedPdf.fileName, rotatedBytes, copy.status.rotationApplied);
       trackProcessSuccess({ process_type: "rotate_pages", file_count: 1 });
@@ -862,7 +902,8 @@ export default function App() {
 
     try {
       setBusy(true);
-      const result = await applyWatermark(loadedPdf.fileBytes, watermarkSettings, targetIndices);
+      const fileBytes = await getPdfBytesWithPendingRotations(loadedPdf.fileBytes);
+      const result = await applyWatermark(fileBytes, watermarkSettings, targetIndices);
       const suffix =
         watermarkSettings.target === "selected" ? copy.fileNames.selectedWatermark : copy.fileNames.watermark;
       downloadBytes(result, normalizeFileName(loadedPdf.fileName, suffix));
@@ -1191,6 +1232,14 @@ export default function App() {
             />
           ) : activeTab === "convert" ? (
             <ConvertPanel
+              sourcePdf={{
+                fileName: loadedPdf.fileName,
+                imageFormat: imageExportFormat === "pdf" ? "png" : imageExportFormat,
+                onImageFormatChange: setImageExportFormat,
+                onExportImages: () => void handleExportImages(imageExportFormat === "pdf" ? "png" : imageExportFormat),
+                onExportText: () => setActiveTab("text"),
+                onExportTables: () => setActiveTab("table"),
+              }}
               helperStatus={convertHelperStatus}
               selectedFiles={convertSelection}
               convertedFileName={convertedPdf?.fileName ?? null}
@@ -1233,7 +1282,7 @@ export default function App() {
             <section className="workspace-section">
               <Toolbar
                 loadedPdf={loadedPdf}
-                pages={pages}
+                hasRotations={pendingRotations.length > 0}
                 selectedPages={selectedPages}
                 compressAvailable={compressAvailable}
                 onSplit={() => void handleSplit()}

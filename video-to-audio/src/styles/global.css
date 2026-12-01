@@ -1156,3 +1156,18 @@ button {
 .miniapps-footer {
   margin-top: auto;
 }
+
+@media (max-width: 640px) {
+  .hero-panel:not(.hero-panel-loaded) .hero-copy {
+    display: contents;
+  }
+
+  .hero-panel:not(.hero-panel-loaded) .hero-side {
+    order: 1;
+  }
+
+  .hero-panel:not(.hero-panel-loaded) .hero-stats {
+    order: 2;
+    margin-top: 0;
+  }
+}
