@@ -43,6 +43,13 @@ export default function RetouchPanel({ originalUrl, resultUrl, onSave }: Props) 
     return () => { cancelled = true; };
   }, [originalUrl, resultUrl]);
 
+  function undoStroke() {
+    if (drawing.current || !canvasRef.current || !undoRef.current) return;
+    canvasRef.current.getContext("2d")?.putImageData(undoRef.current, 0, 0);
+    undoRef.current = null;
+    setCanUndo(false);
+  }
+
   function draw(event: React.PointerEvent<HTMLCanvasElement>) {
     if (!drawing.current || !canvasRef.current || !originalRef.current) return;
     const canvas = canvasRef.current;
@@ -69,7 +76,19 @@ export default function RetouchPanel({ originalUrl, resultUrl, onSave }: Props) 
   }
 
   return (
-    <section className="workspace-section retouch-panel" style={{ "--retouch-aspect-ratio": aspectRatio ?? 4 / 3 } as React.CSSProperties}>
+    <section
+      className="workspace-section retouch-panel"
+      style={{ "--retouch-aspect-ratio": aspectRatio ?? 4 / 3 } as React.CSSProperties}
+      onKeyDown={(event) => {
+        if (
+          !canUndo || drawing.current || event.defaultPrevented || event.nativeEvent.isComposing ||
+          !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "z" ||
+          (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("input, textarea, select")))
+        ) return;
+        event.preventDefault();
+        if (!event.repeat) undoStroke();
+      }}
+    >
       <h2>Sonucu düzenle</h2>
       <CompareSlider originalUrl={originalUrl} resultUrl={resultUrl} />
       <div className="retouch-controls">
@@ -88,11 +107,7 @@ export default function RetouchPanel({ originalUrl, resultUrl, onSave }: Props) 
           </label>
         </div>
         <div className="retouch-actions">
-          <button type="button" className="hero-secondary" disabled={!canUndo} onClick={() => {
-            if (canvasRef.current && undoRef.current) canvasRef.current.getContext("2d")?.putImageData(undoRef.current, 0, 0);
-            undoRef.current = null;
-            setCanUndo(false);
-          }}>Son darbeyi geri al</button>
+          <button type="button" className="hero-secondary" disabled={!canUndo} aria-keyshortcuts="Control+Z Meta+Z" onClick={undoStroke}>Son darbeyi geri al</button>
           <button type="button" className="hero-primary" disabled={!ready} onClick={() => canvasRef.current?.toBlob((blob) => { if (blob) onSave(blob); }, "image/png")}>Düzenlemeyi kaydet</button>
         </div>
       </div>
@@ -101,9 +116,11 @@ export default function RetouchPanel({ originalUrl, resultUrl, onSave }: Props) 
           ref={canvasRef}
           style={{ "--retouch-zoom": zoom } as React.CSSProperties}
           aria-label="Düzenleme alanı"
+          tabIndex={ready ? 0 : -1}
           onPointerDown={(event) => {
             const canvas = canvasRef.current;
             if (!canvas || !ready) return;
+            canvas.focus({ preventScroll: true });
             undoRef.current = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height) ?? null;
             setCanUndo(Boolean(undoRef.current));
             previousPoint.current = null;

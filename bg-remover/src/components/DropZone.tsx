@@ -28,9 +28,12 @@ export default function DropZone({ onFilesSelected, loading }: Props) {
       onClick={() => !loading && inputRef.current?.click()}
       tabIndex={0}
       role="button"
+      aria-disabled={loading}
       aria-label="Görsel yüklemek için tıkla veya sürükle bırak"
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !loading) inputRef.current?.click();
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (!loading && !event.repeat) inputRef.current?.click();
       }}
     >
       <input

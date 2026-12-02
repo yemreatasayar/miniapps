@@ -130,7 +130,10 @@ export default function App() {
   useEffect(() => {
     function handleSelectAllShortcut(event: KeyboardEvent) {
       const isSelectAll = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a";
-      if (!isSelectAll || images.length === 0) return;
+      if (
+        !isSelectAll || event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+        activeTab !== "edit" || busy || cropModal || images.length === 0
+      ) return;
 
       const target = event.target as HTMLElement | null;
       const isTypingTarget =
@@ -142,6 +145,7 @@ export default function App() {
       if (isTypingTarget) return;
 
       event.preventDefault();
+      if (event.repeat) return;
 
       const allIds = images.map((image) => image.id);
       const areAllSelected = allIds.length > 0 && allIds.every((id) => selectedImages.has(id));
@@ -150,7 +154,7 @@ export default function App() {
 
     window.addEventListener("keydown", handleSelectAllShortcut);
     return () => window.removeEventListener("keydown", handleSelectAllShortcut);
-  }, [images, selectedImages]);
+  }, [activeTab, busy, cropModal, images, selectedImages]);
 
   const imageCountLabel = useMemo(() => {
     if (images.length === 0) return "Görsel bekleniyor";

@@ -152,8 +152,8 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [isReplacingPdf, setIsReplacingPdf] = useState(false);
-  const [undoStack, setUndoStack] = useState<PdfHistoryEntry[]>([]);
-  const [redoStack, setRedoStack] = useState<PdfHistoryEntry[]>([]);
+  const [undoStack, setUndoStack] = useState<Array<PdfHistoryEntry | null>>([]);
+  const [redoStack, setRedoStack] = useState<Array<PdfHistoryEntry | null>>([]);
   const loadInputRef = useRef<HTMLInputElement | null>(null);
   const mergeInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -206,72 +206,40 @@ export default function App() {
   }, [compressStatus]);
 
   useEffect(() => {
-    function handleSelectAllShortcut(event: KeyboardEvent) {
-      const isSelectAll = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a";
-      if (!isSelectAll || !loadedPdf || activeTab !== "edit") return;
+    function handleEditShortcuts(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || activeTab !== "edit" || busy) return;
 
-      const target = event.target as HTMLElement | null;
-      const isTypingTarget =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        target?.isContentEditable;
+      const target = event.target;
+      const isEditingControl = target instanceof HTMLElement && (
+        target.isContentEditable ||
+        target.closest('textarea, select, [role="textbox"], input:not([type="checkbox"]):not([type="radio"])')
+      );
+      if (isEditingControl) return;
 
-      if (isTypingTarget) return;
+      const key = event.key.toLowerCase();
+      const modified = event.ctrlKey || event.metaKey;
+      const redo = (modified && key === "z" && event.shiftKey) ||
+        (key === "y" && event.ctrlKey && !event.metaKey && !event.shiftKey);
+      let action: (() => void) | undefined;
+
+      if (modified && key === "a" && !event.shiftKey && loadedPdf) {
+        action = () => setSelectedPages(new Set(pages.map((page) => page.pageIndex)));
+      } else if (modified && key === "z" && !event.shiftKey && undoStack.length > 0) {
+        action = () => void handleUndo();
+      } else if (redo && redoStack.length > 0) {
+        action = () => void handleRedo();
+      } else if (!modified && !event.shiftKey && (key === "delete" || key === "backspace") && selectedPages.size > 0) {
+        action = () => void handleDeleteSelected();
+      }
+      if (!action) return;
 
       event.preventDefault();
-
-      const allPageIndexes = pages.map((page) => page.pageIndex);
-      const areAllSelected =
-        allPageIndexes.length > 0 && allPageIndexes.every((pageIndex) => selectedPages.has(pageIndex));
-
-      setSelectedPages(areAllSelected ? new Set() : new Set(allPageIndexes));
-    }
-
-    window.addEventListener("keydown", handleSelectAllShortcut);
-    return () => window.removeEventListener("keydown", handleSelectAllShortcut);
-  }, [activeTab, loadedPdf, pages, selectedPages]);
-
-  useEffect(() => {
-    function handleEditShortcuts(event: KeyboardEvent) {
-      if (!loadedPdf || activeTab !== "edit" || busy) return;
-
-      const target = event.target as HTMLElement | null;
-      const isTypingTarget =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        target?.isContentEditable;
-      if (isTypingTarget) return;
-
-      if (event.key === "Delete" || event.key === "Backspace") {
-        if (selectedPages.size > 0) {
-          event.preventDefault();
-          void handleDeleteSelected();
-        }
-        return;
-      }
-
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
-        if (undoStack.length > 0) {
-          event.preventDefault();
-          void handleUndo();
-        }
-        return;
-      }
-
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
-        if (redoStack.length > 0) {
-          event.preventDefault();
-          void handleRedo();
-        }
-        return;
-      }
+      if (!event.repeat) action();
     }
 
     window.addEventListener("keydown", handleEditShortcuts);
     return () => window.removeEventListener("keydown", handleEditShortcuts);
-  }, [loadedPdf, activeTab, busy, selectedPages, undoStack, redoStack]);
+  });
 
   async function handleFileSelected(file: File) {
     if (!file.name.toLowerCase().endsWith(".pdf")) {
@@ -395,37 +363,55 @@ export default function App() {
     }
   }
 
-  async function handleUndo() {
-    if (undoStack.length === 0 || busy) return;
-    const prev = undoStack[undoStack.length - 1];
-    if (!prev) return;
-    if (historyEntry) {
-      setRedoStack((r) => [...r.slice(-9), historyEntry]);
+  async function restoreHistory(direction: "undo" | "redo") {
+    const isUndo = direction === "undo";
+    const sourceStack = isUndo ? undoStack : redoStack;
+    const entry = sourceStack[sourceStack.length - 1];
+    if (busy || entry === undefined) return;
+
+    const setSourceStack = isUndo ? setUndoStack : setRedoStack;
+    const setDestinationStack = isUndo ? setRedoStack : setUndoStack;
+
+    try {
+      setBusy(true);
+      const message = isUndo ? copy.status.undoDone : copy.status.redoDone;
+      if (entry) {
+        await replaceLoadedPdf(entry.fileName, entry.fileBytes, message, entry.rotations);
+      } else {
+        setLoadedPdf(null);
+        setPages([]);
+        setSelectedPages(new Set());
+        setCompressStatus({ kind: "idle" });
+        setToast(message);
+      }
+      setSourceStack((current) => current.slice(0, -1));
+      setDestinationStack((current) => [...current.slice(-9), historyEntry]);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : copy.status.pdfLoadFailed);
+    } finally {
+      setBusy(false);
     }
-    setUndoStack((s) => s.slice(0, -1));
-    await replaceLoadedPdf(prev.fileName, prev.fileBytes, copy.status.undoDone, prev.rotations);
   }
 
-  async function handleRedo() {
-    if (redoStack.length === 0 || busy) return;
-    const next = redoStack[redoStack.length - 1];
-    if (!next) return;
-    if (historyEntry) {
-      setUndoStack((s) => [...s.slice(-9), historyEntry]);
-    }
-    setRedoStack((r) => r.slice(0, -1));
-    await replaceLoadedPdf(next.fileName, next.fileBytes, copy.status.redoDone, next.rotations);
+  function handleUndo() {
+    return restoreHistory("undo");
+  }
+
+  function handleRedo() {
+    return restoreHistory("redo");
   }
 
   async function handleRotate(index: number, direction: "cw" | "ccw") {
     const currentPage = pages.find((p) => p.pageIndex === index);
-    if (!currentPage || !loadedPdf) return;
+    if (!currentPage || !loadedPdf || !historyEntry || busy) return;
 
     const newRotation =
       direction === "cw"
         ? (currentPage.rotation + 90) % 360
         : (currentPage.rotation - 90 + 360) % 360;
     const rotatedPage = { ...currentPage, rotation: newRotation };
+    setUndoStack((current) => [...current.slice(-9), historyEntry]);
+    setRedoStack([]);
 
     setPages((current) =>
       current.map((p) => (p.pageIndex === index ? rotatedPage : p))
@@ -1105,6 +1091,11 @@ export default function App() {
         <div className="brand-block">
           <img src={assetUrl("pdf-toolkit-logo-dis.svg")} alt="PDF Toolkit" />
         </div>
+        {!loadedPdf && undoStack.length > 0 && (
+          <button type="button" className="header-back-button" aria-keyshortcuts="Control+Z Meta+Z" disabled={busy} onClick={() => void handleUndo()}>
+            {copy.toolbar.undo}
+          </button>
+        )}
       </header>
 
       <input

@@ -248,22 +248,6 @@ export default function CutPanel({ video, settings, onSettingsChange, disabled }
     setSelectedSegId(null);
   }, [video.previewUrl]);
 
-  // ── Space bar: play/pause ──────────────────────────────────────────────
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === " " || e.code === "Space") {
-        e.preventDefault();
-        const el = videoRef.current;
-        if (!el) return;
-        if (el.paused) void el.play();
-        else el.pause();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   function splitAtPlayhead(): void {
     const t = currentTime;
     const cur = settingsRef.current;
@@ -303,39 +287,6 @@ export default function CutPanel({ video, settings, onSettingsChange, disabled }
     }
     setCurrentTime(nextTime);
   }
-
-  // ── Keyboard shortcuts ────────────────────────────────────────────────
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (disabled) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === "Delete" || e.key === "Backspace") {
-        e.preventDefault();
-        deleteSelectedSegment();
-        return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) redoSegments();
-        else undoSegments();
-        return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        redoSegments();
-        return;
-      }
-
-      if (e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        splitAtPlayhead();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [currentTime, selectedSegId, undoStack, redoStack, disabled]);
 
   // ── Global mouse during drag ───────────────────────────────────────────
   useEffect(() => {
@@ -457,10 +408,36 @@ export default function CutPanel({ video, settings, onSettingsChange, disabled }
   }
 
   function handleTimelineKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    const step = e.shiftKey ? KEYBOARD_NUDGE_FAST_SECONDS : KEYBOARD_NUDGE_SECONDS;
-    movePlayheadBy(e.key === "ArrowRight" ? step : -step);
+    if (disabled || e.target !== e.currentTarget || e.nativeEvent.isComposing || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const isModified = e.metaKey || e.ctrlKey;
+
+    if (isModified) {
+      if (e.metaKey && e.ctrlKey) return;
+      if (key === "z" || (key === "y" && !e.shiftKey)) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (key === "y" || e.shiftKey) redoSegments();
+        else undoSegments();
+      }
+      return;
+    }
+
+    if (key === "arrowleft" || key === "arrowright") {
+      e.preventDefault();
+      const step = e.shiftKey ? KEYBOARD_NUDGE_FAST_SECONDS : KEYBOARD_NUDGE_SECONDS;
+      movePlayheadBy(key === "arrowright" ? step : -step);
+      return;
+    }
+
+    if (e.shiftKey) return;
+    if (key === " " || key === "s" || key === "delete" || key === "backspace") {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (key === " ") togglePlayback();
+      else if (key === "s") splitAtPlayhead();
+      else deleteSelectedSegment();
+    }
   }
 
   function reset() {
@@ -478,7 +455,7 @@ export default function CutPanel({ video, settings, onSettingsChange, disabled }
         el.currentTime = nextTime;
         setCurrentTime(nextTime);
       }
-      void el.play();
+      void el.play().catch(() => undefined);
       return;
     }
 
@@ -544,6 +521,8 @@ export default function CutPanel({ video, settings, onSettingsChange, disabled }
           tabIndex={disabled ? -1 : 0}
           role="slider"
           aria-label={t.cutPlayheadTitle}
+          aria-describedby="video-cut-shortcuts"
+          aria-keyshortcuts="Space ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight S Delete Backspace Control+Z Meta+Z Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y"
           aria-valuemin={0}
           aria-valuemax={Math.max(0, duration)}
           aria-valuenow={currentTime}
@@ -602,6 +581,7 @@ export default function CutPanel({ video, settings, onSettingsChange, disabled }
           <span>0:00</span>
           <span>{fmt(duration)}</span>
         </div>
+        <p id="video-cut-shortcuts" className="cut-shortcut-hint">{t.cutShortcutHint}</p>
       </div>
       {isEdited && (
         <div className="cut-segments-list">

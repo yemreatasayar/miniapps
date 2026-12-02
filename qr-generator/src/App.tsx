@@ -13,6 +13,13 @@ import type {
 } from "./lib/types";
 
 type ExportFormat = "png" | "svg" | "pdf";
+type DraftHistory = {
+  draft: SavedQrDesign;
+  past: SavedQrDesign[];
+  future: SavedQrDesign[];
+};
+const DRAFT_HISTORY_LIMIT = 20;
+const isEnglish = window.location.pathname.includes("/apps-en/");
 const PDF_POINTS_PER_INCH = 72;
 const MIN_LOGO_DPI = 300;
 const PREVIEW_SIZE = 320;
@@ -406,13 +413,12 @@ function App() {
       customerCity,
     };
   }, []);
-  const [draft, setDraft] = useState<SavedQrDesign>(() => {
+  const [{ draft, past, future }, setDraftHistory] = useState<DraftHistory>(() => {
     const loaded = loadDraft({ customerId: customerScope.customerId });
-    // Eski localStorage kayıtlarında size, dropdown seçenekleriyle eşleşmeyebilir; normalize et.
-    if (!EXPORT_SIZE_OPTIONS.some((o) => o.value === loaded.design.size)) {
-      return { ...loaded, design: { ...loaded.design, size: 1080 } };
-    }
-    return loaded;
+    const size = EXPORT_SIZE_OPTIONS.some((option) => option.value === loaded.design.size)
+      ? loaded.design.size
+      : 1080;
+    return { draft: { ...loaded, design: { ...loaded.design, size } }, past: [], future: [] };
   });
   const [history, setHistory] = useState<SavedQrDesign[]>(() => loadHistory({ customerId: customerScope.customerId }));
   const [svgMarkup, setSvgMarkup] = useState("");
@@ -420,6 +426,7 @@ function App() {
   const [isStyleOpen, setIsStyleOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const contentRef = useRef<HTMLElement>(null);
+  const logoRequest = useRef(0);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const payload = useMemo(() => buildQrPayload(draft), [draft]);
@@ -468,6 +475,54 @@ function App() {
     };
   }, [draft, payload]);
 
+  function setDraft(next: SavedQrDesign | ((current: SavedQrDesign) => SavedQrDesign), record = true) {
+    setDraftHistory((current) => {
+      const draft = typeof next === "function" ? next(current.draft) : next;
+      if (draft === current.draft) return current;
+      return {
+        draft,
+        past: record ? [...current.past.slice(1 - DRAFT_HISTORY_LIMIT), current.draft] : current.past,
+        future: record ? [] : current.future,
+      };
+    });
+  }
+
+  function restoreDraft(direction: "undo" | "redo") {
+    logoRequest.current += 1;
+    setDraftHistory((current) => {
+      const undo = direction === "undo";
+      const source = undo ? current.past : current.future;
+      const next = source[source.length - 1];
+      if (!next) return current;
+      return {
+        draft: next,
+        past: undo ? source.slice(0, -1) : [...current.past, current.draft],
+        future: undo ? [...current.future, current.draft] : source.slice(0, -1),
+      };
+    });
+  }
+
+  useEffect(() => {
+    function handleHistoryShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (
+        target.isContentEditable ||
+        target.closest('textarea, select, [role="textbox"], input:not([type="checkbox"]):not([type="radio"])')
+      )) return;
+
+      const key = event.key.toLowerCase();
+      const undo = key === "z" && !event.shiftKey;
+      const redo = (key === "z" && event.shiftKey) || (key === "y" && event.ctrlKey && !event.metaKey && !event.shiftKey);
+      if (!(undo && past.length) && !(redo && future.length)) return;
+
+      event.preventDefault();
+      if (!event.repeat) restoreDraft(undo ? "undo" : "redo");
+    }
+    window.addEventListener("keydown", handleHistoryShortcut);
+    return () => window.removeEventListener("keydown", handleHistoryShortcut);
+  }, [past.length, future.length]);
+
   function patchDraft(nextDraft: SavedQrDesign): void {
     setDraft({ ...nextDraft, updatedAt: new Date().toISOString() });
   }
@@ -510,10 +565,12 @@ function App() {
   }
 
   function handleNewQr(): void {
+    logoRequest.current += 1;
     setDraft(createNewDraft());
   }
 
   function handleReset(): void {
+    logoRequest.current += 1;
     const resetDraft = createNewDraft(draft.type);
     setDraft({
       ...resetDraft,
@@ -543,10 +600,11 @@ function App() {
 
       return [...nextHistory].sort((left, right) => +new Date(right.updatedAt) - +new Date(left.updatedAt));
     });
-    setDraft(nextSaved);
+    setDraft(nextSaved, false);
   }
 
   function handleOpenHistory(saved: SavedQrDesign): void {
+    logoRequest.current += 1;
     const size = EXPORT_SIZE_OPTIONS.some((o) => o.value === saved.design.size) ? saved.design.size : 1080;
     setDraft({ ...saved, design: { ...saved.design, size } });
     contentRef.current?.focus();
@@ -557,10 +615,11 @@ function App() {
   }
 
   function handleClearHistory(): void {
+    logoRequest.current += 1;
     setHistory([]);
     clearHistory({ customerId: customerScope.customerId });
     clearDraft({ customerId: customerScope.customerId });
-    setDraft(createNewDraft(draft.type));
+    setDraftHistory({ draft: createNewDraft(draft.type), past: [], future: [] });
   }
 
   async function handleExport(): Promise<void> {
@@ -617,8 +676,10 @@ function App() {
   }
 
   async function handleLogoUpload(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = event.target.files?.[0];
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
     if (!file) return;
+    const request = ++logoRequest.current;
 
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -627,7 +688,12 @@ function App() {
       reader.readAsDataURL(file);
     });
 
-    updateDesign("logoDataUrl", dataUrl);
+    if (request !== logoRequest.current) return;
+    setDraft((current) => current.id === draft.id ? {
+      ...current,
+      design: { ...current.design, logoDataUrl: dataUrl },
+      updatedAt: new Date().toISOString(),
+    } : current);
   }
 
   function renderTypeFields() {
@@ -916,6 +982,24 @@ function App() {
                 <button type="button" className="secondary-action" onClick={handleReset}>
                   Temizle
                 </button>
+                <button
+                  type="button"
+                  className="secondary-action"
+                  disabled={past.length === 0}
+                  aria-keyshortcuts="Control+Z Meta+Z"
+                  onClick={() => restoreDraft("undo")}
+                >
+                  {isEnglish ? "Undo" : "Geri Al"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-action"
+                  disabled={future.length === 0}
+                  aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
+                  onClick={() => restoreDraft("redo")}
+                >
+                  {isEnglish ? "Redo" : "Yinele"}
+                </button>
               </div>
             </div>
           </div>
@@ -1114,7 +1198,10 @@ function App() {
               </label>
 
               {draft.design.logoDataUrl ? (
-                <button type="button" className="ghost-action" onClick={() => updateDesign("logoDataUrl", null)}>
+                <button type="button" className="ghost-action" onClick={() => {
+                  logoRequest.current += 1;
+                  updateDesign("logoDataUrl", null);
+                }}>
                   Logoyu Kaldır
                 </button>
               ) : null}

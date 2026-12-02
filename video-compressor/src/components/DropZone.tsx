@@ -25,9 +25,10 @@ export default function DropZone({ onFileSelected, loading }: DropZoneProps) {
       aria-label={t.dropAriaLabel}
       onClick={() => { if (!loading) inputRef.current?.click(); }}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
         if ((e.key === "Enter" || e.key === " ") && !loading) {
           e.preventDefault();
-          inputRef.current?.click();
+          if (!e.repeat) inputRef.current?.click();
         }
       }}
       onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}

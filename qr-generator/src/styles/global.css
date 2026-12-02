@@ -451,7 +451,8 @@ button {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.export-controls button:disabled {
+.export-controls button:disabled,
+.hero-actions button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

@@ -32,9 +32,10 @@ export default function DropZone({
         }
       }}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         if ((event.key === "Enter" || event.key === " ") && !loading) {
           event.preventDefault();
-          inputRef.current?.click();
+          if (!event.repeat) inputRef.current?.click();
         }
       }}
       onDragOver={(event) => {

@@ -77,8 +77,15 @@ export default function CompareSlider({ originalUrl, resultUrl }: Props) {
           aria-label="Karşılaştırma kaydırıcısı"
           tabIndex={0}
           onKeyDown={(event) => {
-            if (event.key === "ArrowLeft") setPosition((current) => Math.max(0, current - 2));
-            if (event.key === "ArrowRight") setPosition((current) => Math.min(100, current + 2));
+            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            switch (event.key) {
+              case "ArrowLeft": setPosition((current) => Math.max(0, current - 2)); break;
+              case "ArrowRight": setPosition((current) => Math.min(100, current + 2)); break;
+              case "Home": setPosition(0); break;
+              case "End": setPosition(100); break;
+              default: return;
+            }
+            event.preventDefault();
           }}
         >
           <div className="compare-handle-knob">

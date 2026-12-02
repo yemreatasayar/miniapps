@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Rect = { x: number; y: number; w: number; h: number };
 type DragHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "move";
@@ -15,11 +15,23 @@ type Props = {
 };
 
 export default function CropModal({ src, naturalWidth, naturalHeight, onConfirm, onCancel }: Props) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const [display, setDisplay] = useState({ w: 0, h: 0 });
   const [crop, setCrop] = useState<Rect>({ x: 0, y: 0, w: 0, h: 0 });
   const drag = useRef<{ handle: DragHandle; sx: number; sy: number; sc: Rect } | null>(null);
   const ready = display.w > 0;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const opener = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
+  }, []);
 
   const measure = useCallback(() => {
     const img = imgRef.current;
@@ -112,7 +124,16 @@ export default function CropModal({ src, naturalWidth, naturalHeight, onConfirm,
   const hintH = ready ? Math.round((crop.h / display.h) * naturalHeight) : 0;
 
   return (
-    <div className="crop-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+    <dialog
+      ref={dialogRef}
+      className="crop-overlay"
+      aria-label="Kırp"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}
+    >
       <div className="crop-modal-box">
         <div className="crop-stage">
           <img
@@ -150,9 +171,9 @@ export default function CropModal({ src, naturalWidth, naturalHeight, onConfirm,
         <div className="crop-footer">
           <span className="crop-hint">{ready ? `${hintW} × ${hintH} px` : ""}</span>
           <button type="button" className="crop-btn-cancel" onClick={onCancel}>İptal</button>
-          <button type="button" className="crop-btn-confirm" onClick={handleConfirm}>Uygula</button>
+          <button type="button" className="crop-btn-confirm" onClick={handleConfirm} disabled={!ready}>Uygula</button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

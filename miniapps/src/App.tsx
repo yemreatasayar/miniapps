@@ -277,6 +277,15 @@ export default function App() {
   const [adminError, setAdminError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
 
+  useEffect(() => {
+    if (!pendingDelete) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.isComposing) setPendingDelete(null);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingDelete]);
+
   const selectedCustomer = useMemo(
     () => customers.find((customer) => customer.id === selectedCustomerId) ?? customers[0],
     [customers, selectedCustomerId]

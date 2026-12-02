@@ -73,6 +73,23 @@ export default function App() {
     window.localStorage.setItem(OUTPUT_DELIMITER_STORAGE_KEY, JSON.stringify(outputDelimiter));
   }, [outputDelimiter]);
 
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z" ||
+          !(target instanceof Element) || target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='dialog']") ||
+          !previousCleanData || busy || activeTab !== "clean") return;
+      event.preventDefault();
+      setCsvData(previousCleanData);
+      setPreviousCleanData(null);
+      setLastDedupeResult(null);
+      setToast("Son temizlik geri alındı.");
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previousCleanData, busy, activeTab]);
+
   const filteredData = useMemo(() => {
     if (!csvData) return null;
     return applyFilters(csvData, filterRules, filterMode);

@@ -25,10 +25,11 @@ export default function DropZone({ onFileSelected, loading }: DropZoneProps) {
         if (!loading) inputRef.current?.click();
       }}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         if (loading) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          inputRef.current?.click();
+          if (!event.repeat) inputRef.current?.click();
         }
       }}
       onDragOver={(event) => {

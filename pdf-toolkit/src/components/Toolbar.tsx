@@ -60,16 +60,16 @@ export default function Toolbar({
         <button type="button" onClick={onMerge} disabled={!hasPdf || busy}>
           {copy.merge}
         </button>
-        <button type="button" onClick={onDeleteSelected} disabled={!hasSelection || busy}>
+        <button type="button" onClick={onDeleteSelected} aria-keyshortcuts="Delete Backspace" disabled={!hasSelection || busy}>
           {copy.delete}
         </button>
         <button type="button" onClick={onApplyRotations} disabled={!hasRotations || busy}>
           {copy.applyRotations}
         </button>
-        <button type="button" onClick={onUndo} disabled={!canUndo || busy}>
+        <button type="button" onClick={onUndo} aria-keyshortcuts="Control+Z Meta+Z" disabled={!canUndo || busy}>
           {copy.undo}
         </button>
-        <button type="button" onClick={onRedo} disabled={!canRedo || busy}>
+        <button type="button" onClick={onRedo} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled={!canRedo || busy}>
           {copy.redo}
         </button>
       </div>

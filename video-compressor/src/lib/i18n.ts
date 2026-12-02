@@ -77,6 +77,7 @@ export type Strings = {
   cutHandleStart: string;
   cutHandleEnd: string;
   cutPlayheadTitle: string;
+  cutShortcutHint: string;
   // App hero
   waiting: string;
   heroTitle: readonly [string, string];
@@ -163,6 +164,7 @@ export const strings: Record<Lang, Strings> = {
     cutHandleStart: "Başlangıcı kırp",
     cutHandleEnd: "Bitişi kırp",
     cutPlayheadTitle: "Oynatma konumunu sürükle",
+    cutShortcutHint: "Zaman çizelgesi odaktayken Space ile oynat veya duraklat, yön tuşlarıyla ilerle, S ile böl, Delete ile sil. Ctrl/⌘+Z geri alır, Shift ile yineler.",
 
     waiting: "Video bekleniyor",
     heroTitle: ["Videoyu sıkıştır", "ve kırp."],
@@ -247,6 +249,7 @@ export const strings: Record<Lang, Strings> = {
     cutHandleStart: "Trim start",
     cutHandleEnd: "Trim end",
     cutPlayheadTitle: "Drag to seek",
+    cutShortcutHint: "With the timeline focused, press Space to play or pause, arrow keys to seek, S to split, or Delete to remove. Ctrl/⌘+Z undoes and Shift adds redo.",
 
     waiting: "Waiting for video",
     heroTitle: ["Compress your video", "and trim it."],

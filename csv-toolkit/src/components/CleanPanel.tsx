@@ -42,7 +42,7 @@ export default function CleanPanel({
 }: CleanPanelProps) {
   return (
     <section className="panel-card dual-panel">
-      <button type="button" onClick={onUndo} disabled={!canUndo}>Son temizliği geri al</button>
+      <button type="button" onClick={onUndo} disabled={!canUndo} aria-keyshortcuts="Control+Z Meta+Z" title="Ctrl+Z / ⌘Z">Son temizliği geri al</button>
       <div className="sub-panel">
         <div className="panel-heading">
           <div>

@@ -143,11 +143,18 @@ export default function Waveform({
       tabIndex={0}
       role="application"
       aria-label="Ses önizleme dalga formu. Yön tuşlarıyla seçili noktayı hassas ayarla."
+      aria-keyshortcuts={onTogglePlayback ? "Space ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight" : "ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight"}
+      title={onTogglePlayback
+        ? document.documentElement.lang === "en"
+            ? "Space: play or pause · Arrow keys: adjust the selected point"
+            : "Boşluk: oynat veya duraklat · Yön tuşları: seçili noktayı ayarla"
+        : undefined}
       onMouseDown={handleMouseDown}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
         if (event.key === " " && onTogglePlayback) {
           event.preventDefault();
-          onTogglePlayback();
+          if (!event.repeat) onTogglePlayback();
           return;
         }
 
